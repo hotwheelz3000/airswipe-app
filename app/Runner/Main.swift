@@ -22,6 +22,7 @@ final class Main: XCTestCase {
             NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { _ in
                 Hand.selfInFront = front
                 Agent.record(front ? "in front" : "in the background")
+                if front { Task { @MainActor in Voice.shared.returned() } }
                 if !front { Task { @MainActor in Claude.shared.save() } }
             }
         }

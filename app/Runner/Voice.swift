@@ -52,7 +52,14 @@ import Speech
     func toggle() { if on { stop() } else { Task { await start() } } }
 
     /// The Action button was pressed while it listens already: says so with a sound.
-    func confirm() { heardAt = Date(); Self.play(1113) }
+    /// If the microphone was lost, takes it back first.
+    func confirm() {
+        heardAt = Date()
+        if hears { return Self.play(1113) }
+        Self.record("asked for while the microphone is lost")
+        tellBack = true; fresh = true
+        retry()
+    }
 
     private static func play(_ sound: SystemSoundID) { if UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true { AudioServicesPlaySystemSound(sound) } }
 
@@ -121,7 +128,7 @@ import Speech
             // The page of Claude Code must record first. See Claude.record.
             if file == nil, Agent.shared.usesClaude { await Claude.shared.record() }
             guard self.analyzer === analyzer else { return } // stopped meanwhile
-            if let file { try feed(file, format: format) } else { try listen(format: format) }
+            if let file { try feed(file, format: format) } else { try listen(format: format); live = true }
             heardAt = Date()
             if Agent.shared.provider?.setup.style == .quick { Eyes.start() }
             Self.play(1113)
@@ -135,7 +142,7 @@ import Speech
 
     func stop() {
         guard on else { return }
-        on = false
+        on = false; live = false
         Eyes.stop()
         engine?.stop(); engine?.inputNode.removeTap(onBus: 0); engine = nil
         input?.finish(); input = nil
@@ -190,7 +197,10 @@ import Speech
         c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
             let t = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
             Self.record("audio interrupted: \(t == .began ? "began" : "ended")")
-            Task { @MainActor in await Voice.shared.recover() }
+            Task { @MainActor in
+                // The end of an interruption is when iOS gives the microphone back.
+                if t == .ended { if !Voice.shared.hears { Voice.shared.retry() } } else { await Voice.shared.recover() }
+            }
         }
         c.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { n in
             let r = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
@@ -201,31 +211,66 @@ import Speech
             Task { @MainActor in
                 let v = Voice.shared
                 Self.record("audio setup changed, restarting the microphone")
-                guard v.on, let f = v.format, v.engine != nil else { return }
+                guard v.on, !v.recovering, let f = v.format, v.engine != nil else { return }
                 v.engine?.inputNode.removeTap(onBus: 0); v.engine?.stop(); v.engine = nil
-                do { try v.startEngine(f) } catch { Self.record("restart failed: \(error.localizedDescription)") }
+                do { try v.startEngine(f) } catch { Self.record("restart failed: \(error.localizedDescription)"); v.retry() }
             }
         }
     }
 
-    private var recovering = false
-    /// Another recording, a call or Siri took the microphone. Takes it back as soon as iOS allows it.
+    /// Changed in hotwheelz3000/airswipe-app: how the microphone is taken back.
+    /// Whether this session's microphone worked once, so it can be taken back.
+    private var live = false
+    private(set) var recovering = false
+    /// Something changed that makes another try worth it now, such as the end of a call.
+    private var nudged = false
+    /// The person came back to the app, so the page of Claude Code can record again as well.
+    private var fresh = false
+    /// The person asked for the microphone again, and wants to hear when it is back.
+    private var tellBack = false
+    /// Whether the microphone really runs now, not only whether it should.
+    var hears: Bool { on && !recovering && (!live || engine?.isRunning == true) }
+
+    /// The app came to the front, the only place where iOS always lets the microphone start.
+    func returned() { if live, !hears { fresh = true; retry() } }
+
+    private func retry() {
+        nudged = true
+        if !recovering { Task { await recover() } }
+    }
+
+    /// Another recording, a call or Siri took the microphone. Takes it back as soon as iOS allows it, and tries until then.
     private func recover() async {
-        guard !recovering, engine != nil, let f = format else { return }
+        guard !recovering, on, live, let f = format else { return }
         recovering = true
-        defer { recovering = false }
-        for wait in [0.3, 0.5, 1, 2, 4, 8, 15, 30, 60] {
-            try? await Task.sleep(for: .seconds(wait))
-            guard on, engine != nil else { return }
-            engine?.inputNode.removeTap(onBus: 0); engine?.stop()
+        defer { recovering = false; nudged = false; tellBack = false; fresh = false }
+        let session = analyzer // a new session has another one
+        var tries = 0, due = Date().addingTimeInterval(0.3)
+        while true {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard on, live, analyzer === session else { return }
+            if nudged { nudged = false; tries = 0; due = min(due, Date().addingTimeInterval(0.2)) }
+            guard Date() >= due else { continue }
+            tries += 1
+            engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil
             do {
                 try AVAudioSession.sharedInstance().setActive(true)
+                // The page of Claude Code must record first, as in start. Only in front can it start again.
+                if Hand.selfInFront, Agent.shared.usesClaude, fresh || tries % 5 == 0 {
+                    fresh = false
+                    try? AVAudioSession.sharedInstance().setActive(false)
+                    await Claude.shared.recordAgain()
+                    guard on, live, analyzer === session else { return }
+                    try AVAudioSession.sharedInstance().setActive(true)
+                }
                 try startEngine(f)
-                return Self.record("the microphone is back")
-            } catch { Self.record("no microphone yet: \(error.localizedDescription)") }
+                if tellBack { Self.play(1113) }
+                return Self.record("the microphone is back (try \(tries))")
+            } catch {
+                if tries <= 5 || tries % 20 == 0 { Self.record("no microphone yet (try \(tries)): \(error.localizedDescription)") }
+            }
+            due = Date().addingTimeInterval([0.5, 1, 2][min(tries - 1, 2)])
         }
-        Self.record("gave up on the microphone")
-        stop()
     }
 
     /// Plays a file in at its real speed, as a test of the whole path.
@@ -349,7 +394,7 @@ import Speech
                         v.confirm()
                         return answer("listening")
                     }
-                    if !v.on { return answer("off") }
+                    if !v.hears { return answer("off") } // also when it was lost: opening the app takes it back
                     v.confirm()
                     answer("listening")
                 }
