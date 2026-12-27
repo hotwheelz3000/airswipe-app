@@ -59,7 +59,12 @@ struct Words {
         "The owner just said: \(s.joined(separator: " "))\n(\(fromSpeech))\nIt may change or add to the task. If it says to stop, finish."
     }
 
-    private static let fromSpeech = "The owner spoke this, and speech recognition may have misheard words, above all names. If something doesn't fit, "
+    /// Changed in hotwheelz3000/airswipe-app: also says when it may be from a show or a song.
+    private static var fromSpeech: String {
+        !Voice.playing ? spoken : spoken + " Another app on this phone is playing sound, such as a podcast or music, so these may be words from it and not from the owner. "
+            + "If they sound like a piece of talk or lyrics and not like something to do on a phone, ignore them: go on with the task as it was, or if there is none, touch nothing and finish with \"Ignored, it sounded like what is playing.\""
+    }
+    private static let spoken = "The owner spoke this, and speech recognition may have misheard words, above all names. If something doesn't fit, "
         + "go by what sounds similar and makes sense on the screen. Don't guess who to contact or what to buy or delete: if that is unclear, finish and say what you heard."
 
     /// language: such as "sv-SE". Looks for all of it first, then for "sv".

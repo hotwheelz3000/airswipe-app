@@ -54,6 +54,7 @@ import Speech
         loudest = max(loudest, db)
         loudness = min(max((db + 52) / 37, 0), 1)
         if db > -45 { lastLoud = Date() }
+        if sum > 0 { gotSound = true }
     }
     func toggle() { if on { stop() } else { Task { await start() } } }
 
@@ -172,10 +173,39 @@ import Speech
         try startEngine(format)
     }
 
+    // Changed in hotwheelz3000/airswipe-app: iOS takes what this phone plays, such as a podcast, out of what the microphone hears.
+    static let echoKey = "cancelEcho"
+    /// It gave no sound in this run of the app, so the plain microphone is used.
+    private var echoFailed = false
+    /// Whether the running engine has given any sound that isn't pure silence.
+    nonisolated(unsafe) private static var gotSound = false
+    private var restarts: [Date] = []
+
     private func startEngine(_ format: AVAudioFormat) throws {
+        guard UserDefaults.standard.object(forKey: Self.echoKey) as? Bool ?? true, !echoFailed else { return try startEngine(format, echo: false) }
+        // An error here is mostly that the microphone is taken, which the plain one wouldn't get either. See recover.
+        try startEngine(format, echo: true)
+        let started = engine
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard on, live, !recovering, let started, engine === started, started.isRunning, !Self.gotSound else { return }
+            Self.record("no sound with echo cancellation, using the plain microphone")
+            echoFailed = true
+            retry()
+        }
+    }
+
+    private func startEngine(_ format: AVAudioFormat, echo: Bool) throws {
         let engine = AVAudioEngine()
+        if echo {
+            do {
+                try engine.inputNode.setVoiceProcessingEnabled(true)
+                engine.inputNode.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+            } catch { Self.record("no echo cancellation: \(error.localizedDescription)") }
+        }
+        Self.gotSound = false
         let mic = engine.inputNode.outputFormat(forBus: 0)
-        Self.record("microphone format \(Int(mic.sampleRate)) Hz, \(mic.channelCount) ch")
+        Self.record("microphone format \(Int(mic.sampleRate)) Hz, \(mic.channelCount) ch\(engine.inputNode.isVoiceProcessingEnabled ? ", echo cancelled" : "")")
         let input = self.input
         var convert: AVAudioConverter?
         var seen: AVAudioFormat?
@@ -184,6 +214,8 @@ import Speech
                 Self.record("audio arrives as \(Int(buffer.format.sampleRate)) Hz, \(buffer.format.channelCount) ch")
                 seen = buffer.format
                 convert = AVAudioConverter(from: buffer.format, to: format)
+                // With echo cancellation there can be more channels. The first is the voice.
+                if buffer.format.channelCount > 1 { convert?.channelMap = [0] }
             }
             Self.level(buffer)
             guard let c = convert, let out = Self.converted(buffer, c, format) else { return }
@@ -214,11 +246,15 @@ import Speech
             let i = AVAudioSession.sharedInstance().currentRoute.inputs.first?.portType.rawValue ?? "none"
             Self.record("audio route changed (reason \(r)), input \(i), \(Int(AVAudioSession.sharedInstance().sampleRate)) Hz")
         }
-        c.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { _ in
+        c.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { n in
+            let changed = (n.object as? AVAudioEngine).map(ObjectIdentifier.init)
             Task { @MainActor in
                 let v = Voice.shared
+                // Turning echo cancellation on is a change too. The engine only has to start again if it stopped.
+                guard v.on, !v.recovering, let f = v.format, let e = v.engine, changed == ObjectIdentifier(e), !e.isRunning else { return }
                 Self.record("audio setup changed, restarting the microphone")
-                guard v.on, !v.recovering, let f = v.format, v.engine != nil else { return }
+                v.restarts = v.restarts.filter { -$0.timeIntervalSinceNow < 10 } + [Date()]
+                if v.restarts.count > 4, !v.echoFailed { v.echoFailed = true; Self.record("too many changes, using the plain microphone") }
                 v.engine?.inputNode.removeTap(onBus: 0); v.engine?.stop(); v.engine = nil
                 do { try v.startEngine(f) } catch { Self.record("restart failed: \(error.localizedDescription)"); v.retry() }
             }
@@ -356,18 +392,19 @@ import Speech
     }
 
     // MARK: While something plays
-    // Changed in hotwheelz3000/airswipe-app: a show or a song in another app isn't a command. So while one plays,
+    // Changed in hotwheelz3000/airswipe-app: a show or a song in another app isn't a command. If the owner wants, then while one plays,
     // a command starts with "computer", or comes right after the Action button or "computer" alone.
 
     static let nameKey = "nameWhilePlaying"
+    /// Whether another app played sound when something was heard last. The model is told. See Words.fromSpeech.
+    nonisolated(unsafe) private(set) static var playing = false
     private var calledUntil = Date.distantPast
     private func called() { calledUntil = Date().addingTimeInterval(10) }
 
     /// What is meant for this app, or nil.
     private func meant(_ said: String) -> String? {
         func command(_ s: String) -> Bool { Words.of(spoken).command(s, spoken) != nil }
-        let playing = AVAudioSession.sharedInstance().isOtherAudioPlaying
-        let must = playing && UserDefaults.standard.object(forKey: Self.nameKey) as? Bool ?? true
+        let must = Self.playing && UserDefaults.standard.bool(forKey: Self.nameKey)
         if let name = said.range(of: #"^\W*((hey|ok|okay)\W+)?computer\b\W*"#, options: [.regularExpression, .caseInsensitive]) {
             let rest = String(said[name.upperBound...])
             if !rest.contains(where: \.isLetter), !rest.contains(where: \.isNumber) {
@@ -388,7 +425,8 @@ import Speech
     static func failed() { play(1053) }
 
     private func send(_ said: String) {
-        Self.record("heard \"\(said)\" (\(said.count) characters, \(Int(-Self.lastLoud.timeIntervalSinceNow * 1000)) ms after the sound ended (loudest \(Int(Self.loudest)) dB))")
+        Self.playing = AVAudioSession.sharedInstance().isOtherAudioPlaying
+        Self.record("heard \"\(said)\" (\(said.count) characters, \(Int(-Self.lastLoud.timeIntervalSinceNow * 1000)) ms after the sound ended (loudest \(Int(Self.loudest)) dB)\(Self.playing ? ", another app plays sound" : ""))")
         guard let text = meant(said) else { return }
         AudioServicesPlaySystemSound(1519)
         let command = Words.of(spoken).command(text, spoken)
