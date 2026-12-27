@@ -1,0 +1,22 @@
+name: Airswipe
+options:
+  deploymentTarget: {iOS: "26.0"}
+targets:
+  Airswipe:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Runner
+      - {path: web, type: folder, buildPhase: resources}
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_OBJC_BRIDGING_HEADER: Runner/Phone.h
+        TEST_HOST: ""
+schemes:
+  Airswipe:
+    build: {targets: {Airswipe: [test]}}
+    test: {targets: [Airswipe]}

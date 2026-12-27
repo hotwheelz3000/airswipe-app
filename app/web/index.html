@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in to Claude</title>
+<!-- Colors as in Look.swift. The disk at the bottom is Horizon in Orb.swift. -->
+<style>
+:root{color-scheme:light dark;--bg:#EDF2F2;--ink:#0D1B20;--sub:#4A5A60;--on:#FFF;--surface:#FFF;--danger:#B8300B;font:-apple-system-body;font-family:-apple-system,system-ui}
+@media (prefers-color-scheme:dark){:root{--bg:#0B1417;--ink:#EAF1F1;--sub:#A3B4B9;--on:#0B1417;--surface:#17262B;--danger:#FF8D69}}
+body{margin:0;padding:8px 24px 24px;background:var(--bg);color:var(--ink)}
+h1{margin:0 0 14px;font-size:2em;line-height:1.12;font-weight:600;letter-spacing:-.025em}
+p{margin:0 0 28px;line-height:1.45;color:var(--sub)}
+form{display:flex;flex-direction:column;gap:12px}
+label{font-size:.88em;font-weight:600}
+input{box-sizing:border-box;width:100%;height:58px;padding:0 20px;border:1.5px solid var(--ink);border-radius:18px;background:var(--surface);color:var(--ink);font:inherit}
+button{height:58px;border:0;border-radius:29px;background:var(--ink);color:var(--on);font:inherit;font-weight:600}
+#open{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+#out{min-height:1.4em;margin:0;font-size:.88em;color:var(--danger)}
+#disk{position:fixed;left:0;bottom:0;width:100%;z-index:-1}
+/* No room for it, such as above the keyboard. */
+@media (max-height:600px){#disk{display:none}}
+</style>
+<svg id="disk" viewBox="-195 -330 390 230" fill="none" stroke-width="1.75" aria-hidden="true">
+<linearGradient id="fill" x1=".13" y1=".886" x2=".814" y2=".157"><stop offset="0.0" stop-color="#C6E2FF"/><stop offset="0.125" stop-color="#AED0FF"/><stop offset="0.25" stop-color="#93BAFF"/><stop offset="0.375" stop-color="#9FA0F7"/><stop offset="0.5" stop-color="#CC88C7"/><stop offset="0.625" stop-color="#FA726E"/><stop offset="0.75" stop-color="#FF6E37"/><stop offset="0.875" stop-color="#FF822F"/><stop offset="1.0" stop-color="#FF9638"/></linearGradient>
+<radialGradient id="light" cx=".87" cy=".1" r=".54"><stop offset="0.0" stop-color="#FFC252" stop-opacity="0.85"/><stop offset="0.25" stop-color="#FFC252" stop-opacity="0.731"/><stop offset="0.5" stop-color="#FFC252" stop-opacity="0.425"/><stop offset="0.75" stop-color="#FFC252" stop-opacity="0.119"/><stop offset="1.0" stop-color="#FFC252" stop-opacity="0"/></radialGradient>
+<circle r="182" stroke="#FF9A2E" opacity="0.73"/><circle r="194" stroke="#FF8936" opacity="0.66"/><circle r="206" stroke="#FF773C" opacity="0.59"/><circle r="218" stroke="#FF6440" opacity="0.53"/><circle r="230" stroke="#E27186" opacity="0.46"/><circle r="242" stroke="#C576BB" opacity="0.39"/><circle r="254" stroke="#A874EC" opacity="0.32"/><circle r="266" stroke="#8B76F3" opacity="0.26"/><circle r="278" stroke="#6A76F9" opacity="0.19"/><circle r="290" stroke="#3F74FF" opacity="0.12"/>
+<circle r="170" fill="url(#fill)"/><circle r="170" fill="url(#light)"/>
+</svg>
+<h1>Paste the code from Claude</h1>
+<p>After you sign in, Claude’s page shows a code. Copy it and come back here. It goes straight to Claude Code; Airswipe doesn’t see your login.</p>
+<form id="form">
+<label for="in">Code</label>
+<input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<div id="out" role="status"></div>
+<button>Continue</button>
+<button type="button" id="open">Open Claude’s page again</button>
+</form>
+<script type="module" src="page.js"></script>
+</html>

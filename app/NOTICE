@@ -1,0 +1,7 @@
+Runner/Phone.h and Runner/Phone.m are adapted from iCTRL (https://github.com/OpenMinis/iCTRL, commit
+bd053710b614963fe9dfd50862b596ec791bc7f6), Apache License 2.0. See LICENSE-iCTRL. Changed: reduced to
+reading the screen, touching it and switching apps; the snapshot is returned as data instead of text.
+
+Builds of the app carry unkernel (https://github.com/pithings/unkernel): Linux and BusyBox under the GNU GPL, version 2, its
+own code under GPL-2.0-or-later and MIT, and an Alpine Linux image. runtime.sh has the version. The licenses and where
+to get the source are in web/runtime (LICENSE, LICENSE-MIT, THIRD-PARTY.md). Claude Code is not part of the app.
