@@ -27,6 +27,11 @@ import WebKit
     /// Only a running task may use the phone.
     private var working = false
     private var trace: Recorder?
+    /// Changed in hotwheelz3000/airswipe-app: iOS silenced the page's recording, so it may stop the page while another app is in front.
+    private(set) var muted = false
+    /// When Claude Code last did something, and when the page last showed that it runs. See watch.
+    private var lastSign = Date(), lastBeat = Date()
+    private var acting = 0
 
     private lazy var local = Local(root: Bundle(for: Claude.self).resourceURL!.appendingPathComponent("web"),
                                    refused: { Agent.record("claude: Linux may not reach \($0)") }) { m in
@@ -71,7 +76,7 @@ import WebKit
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "claude")
         web?.removeFromSuperview(); web = nil
         window?.isHidden = true; window = nil
-        recording = false; signingIn = false; state = .off
+        recording = false; muted = false; signingIn = false; state = .off
         finish(.failure(PhoneError.failed("Claude Code stopped: \(why)")))
     }
 
@@ -134,6 +139,7 @@ import WebKit
         recording = false
         Task { await js("airswipe.quiet()"); await record() }
         for _ in 0..<30 where !recording { try? await Task.sleep(for: .milliseconds(100)) }
+        if recording { muted = false }
     }
 
     func quiet() { guard recording else { return }; recording = false; Task { await js("airswipe.quiet()") } }
@@ -149,6 +155,8 @@ import WebKit
         guard state == .ready else { throw PhoneError.failed(state == .unsupported ? "Claude Code needs iOS 27." : problem.isEmpty ? Self.signedOutText : problem) }
         working = true; self.trace = trace
         defer { working = false; self.trace = nil; Task { await js("airswipe.end()") } }
+        let watching = Task { await watch() }
+        defer { watching.cancel() }
         var content: [JSON] = [["type": "text", "text": "Task: \(task)\n\nScreenshot now:"]] + (try await Self.shot(trace))
         var code = "void airswipe.start(content)"
         while true {
@@ -156,6 +164,7 @@ import WebKit
             let (ok, text) = try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { c in
                     waiting = c
+                    lastSign = Date(); lastBeat = Date()
                     if Task.isCancelled { return finish(.failure(CancellationError())) }
                     let (now, what) = (code, content)
                     Task { await js(now, ["content": what]) }
@@ -169,6 +178,53 @@ import WebKit
         }
     }
 
+    /// iOS can stop the page while another app is in front, and Claude Code with it. Then this app comes to the front for a moment,
+    /// where the page runs again. Twice at most in a task; if that doesn't help, the task ends, so it can't go on much later by itself.
+    private func watch() async {
+        var wakes = 0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            guard waiting != nil, acting == 0 else { continue }
+            let quiet = -lastSign.timeIntervalSinceNow, stopped = -lastBeat.timeIntervalSinceNow > 4
+            // The model may just be slow, and then the page still runs.
+            if wakes < 2, stopped ? quiet > 5 : wakes == 0 && quiet > 12 {
+                wakes += 1
+                Agent.record("claude: quiet for \(Int(quiet)) s, page \(stopped ? "stopped" : "runs"), waking it (\(wakes))")
+                await wake()
+                lastSign = Date(); lastBeat = Date()
+            } else if stopped ? quiet > 10 : quiet > 60 {
+                Agent.record("claude: gave up after \(wakes) tries to wake it")
+                return finish(.failure(PhoneError.failed("Claude stopped answering. Please say it again.")))
+            }
+        }
+    }
+
+    /// Nothing else touches the phone meanwhile, as all of it waits for its turn in Agent.phone.
+    private func wake() async {
+        let began = Date()
+        do {
+            try await Agent.phone {
+                var back: String?
+                let away = !Hand.selfInFront
+                if away {
+                    let s = try Hand.read()
+                    guard s.app != "a system alert" else { throw PhoneError.failed("an alert is open") }
+                    back = Hand.bundle(s.pid) ?? Phone.bundle(ofProcess: s.pid)
+                    guard back != nil else { throw PhoneError.failed("can't tell which app to go back to") }
+                    try Hand.open(Hand.me)
+                }
+                let done = DispatchSemaphore(value: 0)
+                Task { @MainActor in await Voice.shared.renew(); done.signal() }
+                _ = done.wait(timeout: .now() + 5)
+                if away, let back { if back == Hand.home { Hand.goHome() } else { try Hand.open(back) } }
+            }
+            Agent.record("claude: woken in \(Int(-began.timeIntervalSinceNow * 1000)) ms")
+        } catch { Agent.record("claude: can't wake it: \(error.localizedDescription)") }
+    }
+
+    private func sign(_ change: Int) { acting = max(0, acting + change); lastSign = Date(); lastBeat = Date() }
+
     private func finish(_ r: Result<(Bool, String), Error>) { waiting?.resume(with: r); waiting = nil }
 
     /// The screenshot, as Claude's API takes it in messages.
@@ -179,6 +235,12 @@ import WebKit
 
     /// The tool. Answers with what went wrong, what the owner said and a new screenshot.
     private nonisolated func act(_ name: String, _ args: JSON) async -> [JSON] {
+        await sign(1)
+        let answer = await perform(name, args)
+        await sign(-1)
+        return answer
+    }
+    private nonisolated func perform(_ name: String, _ args: JSON) async -> [JSON] {
         guard await working, name == "act" else { return [["type": "text", "text": "There is no task now."]] }
         let trace = await trace
         // To airswipe, a turn is what Claude Code does between two calls.
@@ -239,10 +301,12 @@ extension Claude: WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
         case "problem":
             Agent.record("claude: problem in \(b["where"] ?? ""): \(text)")
             problem = text
+        case "beat": lastBeat = Date()
         case "log": Agent.record("claude: \(text)")
         case "mic":
             Agent.record("claude: page microphone on: \(b["on"] ?? "")")
             recording = b["on"] as? Bool ?? false
+            muted = !recording
             // Voice mode takes its microphone back first.
             if !recording, Voice.shared.on {
                 Task {

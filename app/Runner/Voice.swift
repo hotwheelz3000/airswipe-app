@@ -25,10 +25,16 @@ import Speech
     private(set) var heardAt = Date.distantPast
 
     /// Said while a task runs, for the model to read before its next turn.
-    nonisolated(unsafe) private static var inbox: [String] = []
+    nonisolated(unsafe) private static var inbox: [(text: String, at: Date)] = []
     private nonisolated static let lock = NSLock()
-    nonisolated static func putBack(_ s: [String]) { lock.lock(); inbox = s + inbox; lock.unlock() }
-    nonisolated static func take() -> [String] { lock.lock(); defer { inbox = []; lock.unlock() }; return inbox }
+    nonisolated static func putBack(_ s: [String]) { let now = Date(); lock.lock(); inbox = s.map { ($0, now) } + inbox; lock.unlock() }
+    /// Changed in hotwheelz3000/airswipe-app: what waited too long is dropped, as the owner may not want it any more.
+    nonisolated static func take() -> [String] {
+        lock.lock(); let all = inbox; inbox = []; lock.unlock()
+        let fresh = all.filter { -$0.at.timeIntervalSinceNow <= 15 }
+        if fresh.count < all.count { record("dropped \(all.count - fresh.count) that waited for more than 15 s") }
+        return fresh.map(\.text)
+    }
 
     nonisolated static func record(_ s: String) { Agent.record("voice: \(s)") }
 
@@ -54,7 +60,7 @@ import Speech
     /// The Action button was pressed while it listens already: says so with a sound.
     /// If the microphone was lost, takes it back first.
     func confirm() {
-        heardAt = Date()
+        heardAt = Date(); called()
         if hears { return Self.play(1113) }
         Self.record("asked for while the microphone is lost")
         tellBack = true; fresh = true
@@ -131,6 +137,7 @@ import Speech
             if let file { try feed(file, format: format) } else { try listen(format: format); live = true }
             heardAt = Date()
             if Agent.shared.provider?.setup.style == .quick { Eyes.start() }
+            called()
             Self.play(1113)
             Self.record("listening (\(locale.identifier))")
             Task { await watch(analyzer) }
@@ -232,7 +239,19 @@ import Speech
     var hears: Bool { on && !recovering && (!live || engine?.isRunning == true) }
 
     /// The app came to the front, the only place where iOS always lets the microphone start.
-    func returned() { if live, !hears { fresh = true; retry() } }
+    /// If the page of Claude Code was silenced, it records again too, so that it doesn't have to be woken later.
+    func returned() { if live, !hears || Agent.shared.usesClaude && Claude.shared.muted { fresh = true; retry() } }
+
+    /// Starts the page's recording again, and then the microphone. Only in front.
+    func renew() async {
+        guard on, live else { return await Claude.shared.recordAgain() }
+        fresh = true
+        retry()
+        for _ in 0..<40 {
+            try? await Task.sleep(for: .milliseconds(100))
+            if hears, !fresh { return }
+        }
+    }
 
     private func retry() {
         nudged = true
@@ -336,8 +355,41 @@ import Speech
         }
     }
 
-    private func send(_ text: String) {
-        Self.record("heard \"\(text)\" (\(text.count) characters, \(Int(-Self.lastLoud.timeIntervalSinceNow * 1000)) ms after the sound ended (loudest \(Int(Self.loudest)) dB))")
+    // MARK: While something plays
+    // Changed in hotwheelz3000/airswipe-app: a show or a song in another app isn't a command. So while one plays,
+    // a command starts with "computer", or comes right after the Action button or "computer" alone.
+
+    static let nameKey = "nameWhilePlaying"
+    private var calledUntil = Date.distantPast
+    private func called() { calledUntil = Date().addingTimeInterval(10) }
+
+    /// What is meant for this app, or nil.
+    private func meant(_ said: String) -> String? {
+        func command(_ s: String) -> Bool { Words.of(spoken).command(s, spoken) != nil }
+        let playing = AVAudioSession.sharedInstance().isOtherAudioPlaying
+        let must = playing && UserDefaults.standard.object(forKey: Self.nameKey) as? Bool ?? true
+        if let name = said.range(of: #"^\W*((hey|ok|okay)\W+)?computer\b\W*"#, options: [.regularExpression, .caseInsensitive]) {
+            let rest = String(said[name.upperBound...])
+            if !rest.contains(where: \.isLetter), !rest.contains(where: \.isNumber) {
+                called(); Self.play(1113)
+                return nil
+            }
+            // Otherwise it may belong to the task, as in "computer science".
+            if must || command(rest) || said[name].contains(",") { calledUntil = .distantPast; return rest }
+        }
+        guard must, Date() >= calledUntil else { calledUntil = .distantPast; return said }
+        // A running task can always be ended.
+        if Agent.shared.running, command(said) { return said }
+        Self.record("ignored, as another app plays sound")
+        return nil
+    }
+
+    /// Something said couldn't be done.
+    static func failed() { play(1053) }
+
+    private func send(_ said: String) {
+        Self.record("heard \"\(said)\" (\(said.count) characters, \(Int(-Self.lastLoud.timeIntervalSinceNow * 1000)) ms after the sound ended (loudest \(Int(Self.loudest)) dB))")
+        guard let text = meant(said) else { return }
         AudioServicesPlaySystemSound(1519)
         let command = Words.of(spoken).command(text, spoken)
         // "Stop" ends everything: the task, the microphone and the app, with its "Automation Running".
@@ -354,7 +406,7 @@ import Speech
             return
         }
         if Agent.shared.running {
-            Self.lock.lock(); Self.inbox.append(text); Self.lock.unlock()
+            Self.lock.lock(); Self.inbox.append((text, Date())); Self.lock.unlock()
             Agent.shared.add(.user, text)
         } else {
             Agent.shared.start(text, byVoice: true)

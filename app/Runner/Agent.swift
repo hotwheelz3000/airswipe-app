@@ -82,7 +82,7 @@ struct Question: Identifiable {
                 recorder.end()
                 let why = Task.isCancelled || error is CancellationError ? "Stopped." : error.localizedDescription
                 Self.record("ended: \(why)")
-                if why == "Stopped." { await self.add(.problem, why) } else { await self.end(.problem, why) }
+                if why == "Stopped." { await self.add(.problem, why) } else { await self.end(.problem, why); if byVoice { await Voice.failed() } }
                 how = why == "Stopped." ? "Stopped before it was done." : "Failed: \(why)"
                 let limit = error is UsageLimit
                 // The sign-in may have ended.

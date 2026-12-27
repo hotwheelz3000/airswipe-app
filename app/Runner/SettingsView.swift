@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsPage: View {
     @ObservedObject var agent = Agent.shared
     @AppStorage("listenOnOpen") private var listen = false
+    @AppStorage(Voice.nameKey) private var name = true
     @AppStorage("sounds") private var sounds = true
     @AppStorage("details") private var details = false
     @AppStorage("byName") private var byName = false
@@ -29,9 +30,10 @@ struct SettingsPage: View {
             Section {
                 Toggle("Listen when Airswipe opens", isOn: $listen)
                 Toggle("Microphone sounds", isOn: $sounds)
+                Toggle("Say “computer” while audio plays", isOn: $name)
                 NavigationLink(value: Page.language) { LabeledContent("Language") { Text(LanguagePage.name(language)).foregroundStyle(Look.soft) } }
                 NavigationLink("Vocabulary", value: Page.words)
-            } header: { Head("Voice") }
+            } header: { Head("Voice") } footer: { Foot("While another app plays sound, start with “computer”, as in “computer, pause”. So a show or a song isn’t taken for a command.") }
             Section {
                 // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
                 Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) { Out("Add the shortcut") }

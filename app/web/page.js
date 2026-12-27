@@ -64,6 +64,10 @@ repo=https://downloads.claude.ai/claude-code/apk/stable
 grep -qxF $repo /etc/apk/repositories || echo $repo >> /etc/apk/repositories
 apk add --no-cache --no-progress bash claude-code`;
 
+// Changed in hotwheelz3000/airswipe-app: shows during a task that iOS lets this page run.
+let busy = false;
+setInterval(() => { if (busy) tell("beat"); }, 1000);
+
 let proc, ready; // the next task's Claude Code, already started
 const clean = { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...cfg.env };
 function warm() { return (ready ??= begin().catch((e) => { ready = undefined; fail("start", e); })); }
@@ -123,9 +127,9 @@ globalThis.airswipe = {
     const me = await old; if (me) { me.used = true; me.p.kill("SIGKILL"); }
     warm();
   },
-  async start(content) { end(); const me = await warm(); if (!me) return tell("ended", { text: "Claude Code didn't start" }); ready = undefined; me.used = true; proc = me; await send(me, content); },
+  async start(content) { busy = true; end(); const me = await warm(); if (!me) return tell("ended", { text: "Claude Code didn't start" }); ready = undefined; me.used = true; proc = me; await send(me, content); },
   say(content) { if (proc) send(proc, content); else tell("ended", { text: "it had already ended" }); },
-  end() { end(); warm(); },
+  end() { busy = false; end(); warm(); },
 };
 $("form").onsubmit = (e) => { e.preventDefault(); const code = $("in").value.trim(); if (code) login?.write(code + "\r"); $("in").value = ""; };
 
