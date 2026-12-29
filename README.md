@@ -28,8 +28,7 @@ Get the newest IPA from [Releases](https://github.com/hotwheelz3000/airswipe-app
 |---|---|
 | Any task, such as "open Settings and go to Battery" | Does it on the phone |
 | "Cancel" | Ends the task, and keeps listening |
-| "Stop listening", "mic off" or "go to sleep" | Turns off only the microphone |
-| "Stop" | Ends the task, turns off the microphone and closes the app |
+| "Stop", "stop listening", "mic off" or "go to sleep" | Ends the task, turns off the microphone and closes the app |
 
 While the microphone is on, what it hears is turned into text and sent to the AI provider, with pictures of the screen during a task. Turn it off when you don't use it. It can make mistakes, so check before it sends, buys or deletes something.
 
@@ -40,7 +39,7 @@ While the microphone is on, what it hears is turned into text and sent to the AI
 - **"Computer" switch:** if you turn it on in Settings, only commands that start with "computer" count while audio plays.
 - **Claude:** if it goes quiet behind another app, AirSwipe comes to the front for a moment to wake it, at most twice per task. If that fails, the task ends with a sound.
 - **Old commands:** what waited for more than 15 seconds is dropped.
-- **Voice:** "stop listening", "mic off" and "go to sleep".
+- **Closing:** "stop listening", "mic off" and "go to sleep" close the app, as "stop" does. A shortcut can do it too, by getting the contents of `http://127.0.0.1:8723/quit`.
 - **Typing:** messages get normal capital letters and punctuation.
 
 "Automation Running" on the screen comes from iOS, and goes away when the app closes.

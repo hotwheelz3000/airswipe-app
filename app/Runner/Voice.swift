@@ -404,7 +404,7 @@ import Speech
     private var calledUntil = Date.distantPast
     private func called() { calledUntil = Date().addingTimeInterval(10) }
 
-    /// "Stop listening" and the like turn only the microphone off. They count whatever plays, as a show or a song hardly has them alone.
+    /// "Stop listening" and the like close the app, as "stop" does. They count whatever plays, as a show or a song hardly has them alone.
     nonisolated static func turnsOff(_ said: String) -> Bool {
         said.range(of: #"^\W*((ok|okay|hey|please|computer)\W+)*(stop listening|(turn |switch )?(the |your )?(mic|mike|microphone) off|(turn|switch) off (the |your )?(mic|mike|microphone)|go to sleep)(\W+(now|please))*\W*$"#,
                    options: [.regularExpression, .caseInsensitive]) != nil
@@ -434,22 +434,21 @@ import Speech
     /// Something said couldn't be done.
     static func failed() { play(1053) }
 
+    func quit() {
+        Agent.shared.stop()
+        stop()
+        Self.record("closing the app")
+        Task { try? await Task.sleep(for: .milliseconds(400)); exit(0) }
+    }
+
     private func send(_ said: String) {
         Self.playing = AVAudioSession.sharedInstance().isOtherAudioPlaying
         Self.record("heard \"\(said)\" (\(said.count) characters, \(Int(-Self.lastLoud.timeIntervalSinceNow * 1000)) ms after the sound ended (loudest \(Int(Self.loudest)) dB)\(Self.playing ? ", another app plays sound" : ""))")
         guard let text = meant(said) else { return }
         AudioServicesPlaySystemSound(1519)
-        // The app stays open, and a running task goes on.
-        if Self.turnsOff(text) { return stop() }
         let command = Words.of(spoken).command(text, spoken)
         // "Stop" ends everything: the task, the microphone and the app, with its "Automation Running".
-        if command == .stop {
-            Agent.shared.stop()
-            stop()
-            Self.record("closing the app")
-            Task { try? await Task.sleep(for: .milliseconds(400)); exit(0) }
-            return
-        }
+        if command == .stop || Self.turnsOff(text) { return quit() }
         // These only end the task.
         if command == .cancel {
             Agent.shared.stop()
@@ -481,6 +480,8 @@ import Speech
                     let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                     c.send(content: Data(reply.utf8), completion: .contentProcessed { _ in c.cancel() })
                 }
+                // For a Shortcut that closes the app, and with it "Automation Running".
+                if line.hasPrefix("GET /quit ") { answer("closed"); Task { @MainActor in Voice.shared.quit() }; return }
                 guard line.hasPrefix("GET /voice") else { return answer("airswipe") }
                 Task { @MainActor in
                     let v = Voice.shared

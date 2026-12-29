@@ -35,7 +35,7 @@ struct SettingsPage: View {
                 Toggle("Say “computer” while audio plays", isOn: $name)
                 NavigationLink(value: Page.language) { LabeledContent("Language") { Text(LanguagePage.name(language)).foregroundStyle(Look.soft) } }
                 NavigationLink("Vocabulary", value: Page.words)
-            } header: { Head("Voice") } footer: { Foot("Say “stop listening”, “mic off” or “go to sleep” to turn the microphone off, or “stop” to also close Airswipe. Echo cancellation keeps what this phone plays out of the microphone, from the next time it starts. If shows or songs are still taken for commands, turn on “computer”: then, while audio plays, only what starts with it counts, as in “computer, pause”.") }
+            } header: { Head("Voice") } footer: { Foot("Say “stop”, “stop listening”, “mic off” or “go to sleep” to turn the microphone off and close Airswipe. “Automation Running” goes away with it. Echo cancellation keeps what this phone plays out of the microphone, from the next time it starts. If shows or songs are still taken for commands, turn on “computer”: then, while audio plays, only what starts with it counts, as in “computer, pause”.") }
             Section {
                 // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
                 Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) { Out("Add the shortcut") }
