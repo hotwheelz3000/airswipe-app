@@ -6,7 +6,7 @@ Builds an IPA of [AirSwipe](https://github.com/nicorobinreal/airswipe), an iPhon
   - `app/package.sh` also sets the app's version.
   - `Voice.swift`, `Claude.swift`, `Main.swift`: a lost microphone is taken back when you press the Action button or open the app, when the other app lets go of it, and every 2 seconds until then. Claude Code's page waits for it.
   - `Claude.swift`, `web/page.js`: if Claude Code goes quiet behind another app, AirSwipe comes to the front for a moment to wake it, at most twice per task. If that fails, the task ends with a sound.
-  - `Voice.swift`, `Words.swift`: what was said more than 15 seconds ago is dropped. Echo cancellation keeps what the phone plays out of the microphone, and the model is told when another app plays sound. Requiring "computer" before commands while audio plays is a switch in Settings, off by default.
+  - `Voice.swift`, `Words.swift`: what was said more than 15 seconds ago is dropped. Echo cancellation keeps what the phone plays out of the microphone, and the model is told when another app plays sound. "Stop listening", "mic off" and "go to sleep" turn off only the microphone. Requiring "computer" before commands while audio plays is a switch in Settings, off by default.
   - `Claude.swift`, `Pixel.swift`, `Model.swift`: messages are typed with normal capital letters and punctuation.
 - `VERSION`: this build's version. Two parts only, like `1.0`.
 - `.github/workflows/build-ipa.yml`: builds every branch on a Mac; `main` publishes the IPA as a release.
