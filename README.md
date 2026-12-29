@@ -1,21 +1,57 @@
-# Airswipe IPA (unofficial build)
+# AirSwipe for iPhone (unofficial build)
 
-Builds an IPA of [AirSwipe](https://github.com/nicorobinreal/airswipe), an iPhone agent you talk to with the Action button, so it can be signed with a third-party signer such as Signulous. Not affiliated with the AirSwipe project.
+An IPA of [AirSwipe](https://github.com/nicorobinreal/aircue), an iPhone agent you talk to: say a task, and it taps, swipes and types in your apps. This build is made to be signed with a third-party signer such as Signulous, and has a few fixes of its own.
 
-- `app/`: AirSwipe's phone app, copied from v0.4.1 (commit `e2554c2`). Changes from the original:
-  - `app/package.sh` also sets the app's version.
-  - `Voice.swift`, `Claude.swift`, `Main.swift`: a lost microphone is taken back when you press the Action button or open the app, when the other app lets go of it, and every 2 seconds until then. Claude Code's page waits for it.
-  - `Claude.swift`, `web/page.js`: if Claude Code goes quiet behind another app, AirSwipe comes to the front for a moment to wake it, at most twice per task. If that fails, the task ends with a sound.
-  - `Voice.swift`, `Words.swift`: what was said more than 15 seconds ago is dropped. Echo cancellation keeps what the phone plays out of the microphone, and the model is told when another app plays sound. "Stop listening", "mic off" and "go to sleep" turn off only the microphone. Requiring "computer" before commands while audio plays is a switch in Settings, off by default.
-  - `Claude.swift`, `Pixel.swift`, `Model.swift`: messages are typed with normal capital letters and punctuation.
-- `VERSION`: this build's version. Two parts only, like `1.0`.
-- `.github/workflows/build-ipa.yml`: builds every branch on a Mac; `main` publishes the IPA as a release.
+Unofficial. Not affiliated with the AirSwipe project, which has been called **Aircue** since version 0.5.0. This build is based on 0.4.1 and keeps the old name. In the phone app, 0.5.0 only changed the name and the shortcut link.
 
-The IPA has only an ad hoc signature, so it must be signed before it installs. The app is an Xcode UI test runner: it needs Developer Mode, and probably a development-type signature to control other apps.
+## Download
 
-## Update to a newer AirSwipe
+Get the newest IPA from [Releases](https://github.com/hotwheelz3000/airswipe-app/releases). Older builds stay there too.
 
-Replace `app/` with the one from the new AirSwipe release, put these changes back in, and raise `VERSION`. `git log -p app/` shows them.
+## What you need
+
+- iOS 26.4 or later, with Developer Mode on. Signing in with Claude needs iOS 27.
+- A signer. The IPA has only an ad hoc signature, so it must be signed before it installs. The app is an Xcode UI test runner, so it probably needs a development-type signature to control other apps.
+- Apple's developer disk image, mounted on the phone. Without it the app closes as soon as it opens. StikDebug with LocalDevVPN can mount it, again after each restart of the phone.
+- A Claude or ChatGPT account, or an OpenAI or Anthropic API key.
+
+## Setup
+
+1. Sign the IPA and install it. Keep its plug-in, as the app is inside it.
+2. Mount the developer disk image, then open AirSwipe.
+3. Sign in, or add a key.
+4. In AirSwipe's Settings, tap **Add the shortcut**, and choose that shortcut for the Action button in the iPhone's Settings.
+
+## What to say
+
+| Say | What it does |
+|---|---|
+| Any task, such as "open Settings and go to Battery" | Does it on the phone |
+| "Cancel" | Ends the task, and keeps listening |
+| "Stop listening", "mic off" or "go to sleep" | Turns off only the microphone |
+| "Stop" | Ends the task, turns off the microphone and closes the app |
+
+While the microphone is on, what it hears is turned into text and sent to the AI provider, with pictures of the screen during a task. Turn it off when you don't use it. It can make mistakes, so check before it sends, buys or deletes something.
+
+## What is different from the original
+
+- **Microphone:** it comes back after dictation, a call or another app took it, and when you press the Action button or open the app.
+- **Echo cancellation:** podcasts and music on the phone are kept out of the microphone, and the model is told when another app plays sound. There is a switch in Settings.
+- **"Computer" switch:** if you turn it on in Settings, only commands that start with "computer" count while audio plays.
+- **Claude:** if it goes quiet behind another app, AirSwipe comes to the front for a moment to wake it, at most twice per task. If that fails, the task ends with a sound.
+- **Old commands:** what waited for more than 15 seconds is dropped.
+- **Voice:** "stop listening", "mic off" and "go to sleep".
+- **Typing:** messages get normal capital letters and punctuation.
+
+"Automation Running" on the screen comes from iOS, and goes away when the app closes.
+
+## In this repo
+
+- `app/`: AirSwipe's phone app, copied from 0.4.1 (commit `e2554c2`), with the changes above. `git log -p app/` shows them.
+- `VERSION`: this build's version. Two parts only, like `1.0`, as Signulous doesn't sign others.
+- `.github/workflows/build-ipa.yml`: builds every branch on a Mac. `main` publishes the IPA as a release.
+
+To move to a newer version, replace `app/` with the one from the new release, put the changes back in, and raise `VERSION`.
 
 ## License
 
