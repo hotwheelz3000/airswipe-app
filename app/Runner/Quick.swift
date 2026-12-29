@@ -112,3 +112,114 @@ enum Quick {
         }
     }
 }
+
+/// Added in hotwheelz3000/airswipe-app: opens apps, scrolls, and goes back or home without asking any model.
+/// Only for a command that is nothing else. Whatever isn't clear or doesn't work is left to the model.
+enum Basics {
+    enum Move: Equatable { case open(String), scroll(CGFloat), back, home }
+
+    /// Lowercase words, without politeness around them.
+    private static func plain(_ s: String) -> String {
+        var t = s.lowercased().replacingOccurrences(of: "+", with: " plus").replacingOccurrences(of: #"['’]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"[^\p{L}\p{N}]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        for edge in [#"^((hey|ok|okay|please|can you|could you|now) )+"#, #"( (please|now|for me))+$"#] { t = t.replacingOccurrences(of: edge, with: "", options: .regularExpression) }
+        return t
+    }
+
+    static func move(_ said: String) -> Move? {
+        let t = plain(said)
+        func fits(_ p: String) -> Bool { t.range(of: "^(\(p))$", options: .regularExpression) != nil }
+        if fits("(go )?home|(go )?(back )?to (the |my )?home ?screen|home ?screen|go back home") { return .home }
+        if fits("(go )?back") { return .back }
+        if fits("(scroll|page|swipe)( further)? down( a (bit|little))?( more)?|scroll( more)?|keep scrolling|further down") { return .scroll(t.contains("a bit") || t.contains("a little") ? 0.5 : 1) }
+        if fits("(scroll|page)( further)? up( a (bit|little))?( more)?|scroll back up|further up") { return .scroll(t.contains("a bit") || t.contains("a little") ? -0.5 : -1) }
+        if let r = t.range(of: "^(open( up)?|launch|switch to) ", options: .regularExpression) {
+            let name = t[r.upperBound...].replacingOccurrences(of: "^(the|my) ", with: "", options: .regularExpression).replacingOccurrences(of: " app$", with: "", options: .regularExpression)
+            return name.isEmpty ? nil : .open(name)
+        }
+        return nil
+    }
+
+    private static let known = ["settings": "com.apple.Preferences", "clock": "com.apple.mobiletimer", "calculator": "com.apple.calculator", "notes": "com.apple.mobilenotes",
+        "reminders": "com.apple.reminders", "calendar": "com.apple.mobilecal", "safari": "com.apple.mobilesafari", "messages": "com.apple.MobileSMS", "mail": "com.apple.mobilemail",
+        "maps": "com.apple.Maps", "apple maps": "com.apple.Maps", "camera": "com.apple.camera", "photos": "com.apple.mobileslideshow", "weather": "com.apple.weather", "app store": "com.apple.AppStore",
+        "contacts": "com.apple.MobileAddressBook", "phone": "com.apple.mobilephone", "music": "com.apple.Music", "apple music": "com.apple.Music", "files": "com.apple.DocumentsApp", "health": "com.apple.Health",
+        "podcasts": "com.apple.podcasts", "apple podcasts": "com.apple.podcasts", "shortcuts": "com.apple.shortcuts", "wallet": "com.apple.Passbook", "find my": "com.apple.findmy", "voice memos": "com.apple.VoiceMemos",
+        "spotify": "com.spotify.client", "pocket casts": "au.com.shiftyjelly.podcasts", "youtube": "com.google.ios.youtube", "instagram": "com.burbn.instagram", "threads": "com.burbn.barcelona",
+        "whatsapp": "net.whatsapp.WhatsApp", "facebook": "com.facebook.Facebook", "messenger": "com.facebook.Messenger", "tiktok": "com.zhiliaoapp.musically", "gmail": "com.google.Gmail",
+        "chrome": "com.google.chrome.ios", "google": "com.google.GoogleMobile", "google maps": "com.google.Maps", "netflix": "com.netflix.Netflix", "hulu": "com.hulu.plus", "reddit": "com.reddit.Reddit",
+        "discord": "com.hammerandchisel.discord", "telegram": "ph.telegra.Telegraph", "snapchat": "com.toyopagroup.picaboo", "claude": "com.anthropic.claude", "chatgpt": "com.openai.chat",
+        "soundcloud": "com.soundcloud.TouchApp", "shazam": "com.shazam.Shazam", "amazon": "com.amazon.Amazon", "uber": "com.ubercab.UberClient"]
+
+    /// Apps that the model opened before, by the name on their screen.
+    private static let key = "learnedApps"
+    private static var learned: [String: String] { UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:] }
+
+    /// "Pocket Cast" is Pocket Casts, and "Sound Cloud" is SoundCloud.
+    private static func tight(_ s: String) -> String { let t = plain(s).replacingOccurrences(of: " ", with: ""); return t.count > 4 && t.hasSuffix("s") ? String(t.dropLast()) : t }
+    private static func app(_ name: String) -> String? {
+        let n = tight(name)
+        return (learned.first { tight($0.key) == n } ?? known.first { tight($0.key) == n })?.value
+    }
+
+    /// Does it and says what it did, or returns nil if it is one for the model.
+    static func go(_ said: String) async throws -> String? {
+        guard let m = move(said) else { return nil }
+        let from = Date()
+        func leave(_ why: String) -> String? { Agent.record("basics: left to the model: \(why)"); return nil }
+        do {
+            let did: String
+            switch m {
+            case .open(let name):
+                guard let id = app(name) else { return leave("app not known yet") }
+                try await Agent.phone { try Hand.open(id) }
+                did = "Opened \(name.capitalized)."
+            case .home:
+                try await Agent.phone { Hand.goHome() }
+                did = "Went to the Home Screen."
+            case .scroll(let part):
+                guard !Hand.selfInFront else { return leave("this app is in front") }
+                let moved = try await Agent.phone { () -> Bool in
+                    guard let p = try Hand.read().scroller else { return false }
+                    try Hand.scroll([(p.bottom - p.top) * part], x: p.x, top: p.top, bottom: p.bottom)
+                    return true
+                }
+                guard moved else { return leave("nothing to scroll") }
+                did = part > 0 ? "Scrolled down." : "Scrolled up."
+            case .back:
+                guard !Hand.selfInFront else { return leave("this app is in front") }
+                let changed = try await Agent.phone { () -> Bool in
+                    let s = try Hand.read()
+                    guard s.app != "Home Screen", s.app != "a system alert" else { return false }
+                    // The app's own button at the top left, or else a swipe from the edge.
+                    let button = s.elements.first { $0.type == 9 && $0.label.lowercased().hasPrefix("back") && $0.center.x < 130 && $0.center.y < 140 }
+                    if let button, let p = s.reach(button).point { try Hand.tap(p) } else {
+                        let y = Hand.size.height * 0.5
+                        try Hand.swipe(from: CGPoint(x: 1, y: y), to: CGPoint(x: Hand.size.width * 0.85, y: y))
+                    }
+                    return try Hand.settled(1.5).text != s.text
+                }
+                guard changed else { return leave("going back changed nothing") }
+                did = "Went back."
+            }
+            Agent.record("basics: \(did) after \(Int(-from.timeIntervalSinceNow * 1000)) ms")
+            return did
+        } catch {
+            if Task.isCancelled || error is CancellationError { throw CancellationError() }
+            return leave(error.localizedDescription)
+        }
+    }
+
+    /// After the model opened an app for "open ...", keeps which one it was, if its screen has the name that was said.
+    static func learn(_ said: String) async {
+        guard case .open(let name) = move(said), app(name) == nil else { return }
+        guard let (title, found) = try? await Agent.phone({ () -> (String, String?) in
+            let s = try Hand.read()
+            return (s.app, Hand.bundle(s.pid) ?? Phone.bundle(ofProcess: s.pid))
+        }), let id = found, id != Hand.home, id != Hand.me, tight(title) == tight(name) else { return }
+        var all = learned
+        all[name] = id
+        UserDefaults.standard.set(all, forKey: key)
+        Agent.record("basics: learned an app")
+    }
+}

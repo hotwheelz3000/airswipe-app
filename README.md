@@ -40,6 +40,7 @@ While the microphone is on, what it hears is turned into text and sent to the AI
 - **Claude:** if it goes quiet behind another app, AirSwipe comes to the front for a moment to wake it, at most twice per task. If that fails, the task ends with a sound.
 - **Old commands:** what waited for more than 15 seconds is dropped.
 - **Closing:** "stop listening", "mic off" and "go to sleep" close the app, as "stop" does. A shortcut can do it too, by getting the contents of `http://127.0.0.1:8723/quit`.
+- **Instant basics:** "open Spotify", "scroll down", "go back" and "go home" run on the phone without asking the model. Other apps are learned the first time the model opens them. What isn't clear still goes to the model.
 - **Typing:** messages get normal capital letters and punctuation.
 
 "Automation Running" on the screen comes from iOS, and goes away when the app closes.

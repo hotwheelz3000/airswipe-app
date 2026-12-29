@@ -77,6 +77,7 @@ struct Question: Identifiable {
                 recorder.end()
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.end(done ? .agent : .problem, result)
+                if done { await Basics.learn(text) }
                 how = done ? result : "Not done: \(result)"
             } catch {
                 recorder.end()
@@ -220,6 +221,7 @@ struct Question: Identifiable {
     }
 
     nonisolated func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
+        if let said = stats.said, let did = try await Basics.go(said) { stats.steps += 1; return (true, did) }
         Eyes.hold(true)
         defer { Eyes.hold(false) }
         if case .claude = access { return try await Claude.shared.run(task, stats.trace) }
