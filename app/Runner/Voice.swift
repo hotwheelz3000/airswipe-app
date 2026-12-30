@@ -429,6 +429,19 @@ import Speech
                    options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    /// When something was heard that isn't like a command. Several in a short time are a show, or people talking.
+    private var talk: [Date] = []
+
+    /// Whether it starts like something to do on a phone, or is a phrase of the owner.
+    private func likeCommand(_ said: String) -> Bool {
+        if Words.of(spoken).command(said, spoken) != nil || Basics.move(said) != nil || Phrases.shared.match(said) != nil || Phrases.parse(said) != nil { return true }
+        let words = Basics.plain(said)
+        // The words below are English.
+        guard spoken.hasPrefix("en") else { return false }
+        return words.split(separator: " ").count <= 25 && words.range(of: "^(\(Self.verbs)) \\S", options: .regularExpression) != nil
+    }
+    static let verbs = "open|close|go to|go back|play|pause|turn|set|scroll|swipe|call|text|send|message|email|type|tap|press|click|search|find|check|read|start|show me|take a|add|delete|remove|forget|reply|answer|post|save|copy|share|switch|launch|remind me|put on|skip|mute|unmute"
+
     /// What is meant for this app, or nil.
     private func meant(_ said: String) -> String? {
         if Self.turnsOff(said) { return said }
@@ -444,6 +457,13 @@ import Speech
             }
             // Otherwise it may belong to the task, as in "computer science".
             if must || command(rest) || said[name].contains(",") { calledUntil = .distantPast; return rest }
+        }
+        // Without the name, only what is like a command counts while something plays or people talk. Right after the Action button, anything does.
+        let like = likeCommand(said)
+        if !like { talk = talk.filter { -$0.timeIntervalSinceNow < 30 } + [Date()] }
+        if !must, !like, Self.playing || talk.count >= 3, Date() >= calledUntil {
+            Self.record("ignored, like talk\(Self.playing ? " while another app plays sound" : "")")
+            return nil
         }
         guard must, Date() >= calledUntil else { calledUntil = .distantPast; return said }
         // A running task can always be ended.

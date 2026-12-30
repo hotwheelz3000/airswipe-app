@@ -39,6 +39,7 @@ While the microphone is on, what it hears is turned into text and sent to the AI
 
 - **Microphone:** it comes back after dictation, a call or another app took it, and when you press the Action button or open the app.
 - **Echo cancellation:** podcasts and music on the phone are kept out of the microphone, and the model is told when another app plays sound. There is a switch in Settings.
+- **Background talk:** while another app plays sound, or after several lines of talk, only what starts like a command counts. The rest is ignored on the phone, without a vibration. Right after the Action button, anything counts.
 - **"Computer" switch:** if you turn it on in Settings, only commands that start with "computer" count while audio plays.
 - **Claude:** if it goes quiet behind another app, AirSwipe comes to the front for a moment to wake it, at most twice per task. If that fails, the task ends with a sound.
 - **Old commands:** what waited for more than 15 seconds is dropped.
