@@ -18,8 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (pid_t)processOf:(NSString *)bundleID;
 + (void)closeApp:(NSString *)bundleID;
 + (BOOL)openApp:(NSString *)bundleID;
-/// Added in hotwheelz3000/airswipe-app: gives Siri these words, as if they were said to it.
-+ (BOOL)askSiri:(NSString *)words;
+/// Added in hotwheelz3000/airswipe-app: gives Siri these words, as if they were said to it. Returns what XCTest complained about.
++ (nullable NSString *)askSiri:(NSString *)words;
 /// Whether an app shows, also over another one, as Siri does.
 + (BOOL)isInFront:(NSString *)bundleID NS_SWIFT_NAME(isInFront(_:));
 /// Added in hotwheelz3000/airswipe-app: presses a media key of a remote control, such as 0xCD for play or pause. The app that played last gets it.

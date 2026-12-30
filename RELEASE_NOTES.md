@@ -1,6 +1,7 @@
 AirSwipe 0.4.1 (unofficial build), packaged for signing with Signulous.
 
-- Siri requests aren't passed on to the AI any more after Siri got them.
-- AirSwipe leaves the microphone alone until Siri is done, so Siri should use the main speaker, and then takes it back by itself.
+- "Mic off" also works when it is heard as "make off" or "mike of", and while something plays.
+- Off phrases close AirSwipe at once, with a longer vibration.
+- Siri gets to finish, and its requests don't go to the AI as well.
 
 Needs iOS 26.4 or later with Developer Mode on. Signing in with Claude needs iOS 27.

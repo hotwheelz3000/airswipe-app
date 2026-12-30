@@ -119,7 +119,7 @@ import Speech
             self.input = input
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             self.analyzer = analyzer
-            let context = AnalysisContext(), words = Vocabulary.all(spoken) + Phrases.shared.all.map(\.name)
+            let context = AnalysisContext(), words = Vocabulary.all(spoken) + Phrases.shared.all.map(\.name) + ["mic off", "stop listening", "go to sleep", "Hey Siri"]
             context.contextualStrings[.general] = words
             // It can listen without them too.
             do { try await analyzer.setContext(context); Self.record("expecting \(words.count) words") } catch { Self.record("can't use the words: \(error.localizedDescription)") }
@@ -337,8 +337,10 @@ import Speech
             Self.record("lent the microphone to Siri")
         }
         let from = Date() // asking can take several seconds, in which Siri already answers
-        let asked = try await Agent.phone { Phone.askSiri(words) }
-        Self.record("Siri asked: \(asked), after \(Int(-from.timeIntervalSinceNow * 1000)) ms")
+        let problem = try await Agent.phone { Phone.askSiri(words) }
+        // XCTest mostly complains that it can't see Siri on the screen, but Siri got the words.
+        let asked = problem?.contains("unrecognized selector") != true
+        Self.record("Siri asked: \(asked) (\(problem ?? "no problem")), after \(Int(-from.timeIntervalSinceNow * 1000)) ms")
         var seen = false
         if asked {
             // Siri shows over the app until it is done, or the person closes it.
@@ -349,7 +351,7 @@ import Speech
                 let new = await pids().subtracting(old)
                 if shows || !new.isEmpty { seen = true; gone = 0 } else { gone += 1 }
                 // Without a sign of Siri, a short answer has ended after a while.
-                if seen ? gone >= 3 : -from.timeIntervalSinceNow > 12 { break }
+                if seen ? gone >= 3 : -from.timeIntervalSinceNow > 15 { break }
             }
             Self.record("Siri \(seen ? "was in front" : "wasn't noticed"), waited \(Int(-from.timeIntervalSinceNow)) s")
         }
@@ -451,10 +453,17 @@ import Speech
 
     /// A pause ends what was said.
     private func watch(_ session: SpeechAnalyzer) async {
+        var offs = 0
         while true {
             try? await Task.sleep(for: .milliseconds(100))
             guard analyzer === session else { return }
             let text = (done + partial).trimmingCharacters(in: .whitespacesAndNewlines)
+            // An off phrase doesn't wait for silence, which may not come while something plays. Only for a moment, as more words may follow.
+            offs = Self.turnsOff(text) ? offs + 1 : 0
+            if offs >= 4 {
+                done = ""; partial = ""; sentUpTo = lastEnd; hearing = ""
+                return send(text)
+            }
             // A pause in the sound ends what was said. Then the last words are made final.
             if !text.isEmpty, -Self.lastLoud.timeIntervalSinceNow > 0.6 {
                 try? await session.finalize(through: nil)
@@ -496,9 +505,10 @@ import Speech
 
     private func called() { calledUntil = Date().addingTimeInterval(10); Self.usedAt = Date() }
 
+    /// "Mic off" is often heard as "make off".
     /// "Stop listening" and the like close the app, as "stop" does. They count whatever plays, as a show or a song hardly has them alone.
     nonisolated static func turnsOff(_ said: String) -> Bool {
-        said.range(of: #"^\W*((ok|okay|hey|please|computer)\W+)*(stop listening|(turn |switch )?(the |your )?(mic|mike|microphone) off|(turn|switch) off (the |your )?(mic|mike|microphone)|go to sleep)(\W+(now|please))*\W*$"#,
+        said.range(of: #"^\W*((ok|okay|hey|please|computer)\W+)*(stop listening|(turn |switch )?(the |your )?(mic|mike|mick|microphone) (off|of)|(turn|switch) off (the |your )?(mic|mike|mick|microphone)|(make|mark|mack|might|my) (off|of)|go to sleep)(\W+(now|please))*\W*$"#,
                    options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -548,11 +558,13 @@ import Speech
     /// Something said couldn't be done.
     static func failed() { play(1053) }
 
-    func quit() {
+    func quit(byVoice: Bool = false) {
         Agent.shared.stop()
         stop()
         Self.record("closing the app")
-        Task { try? await Task.sleep(for: .milliseconds(400)); exit(0) }
+        // The long one, so that it is felt that it worked.
+        if byVoice { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
+        Task { try? await Task.sleep(for: .milliseconds(byVoice ? 700 : 400)); exit(0) }
     }
 
     private func send(_ said: String) {
@@ -566,7 +578,7 @@ import Speech
         AudioServicesPlaySystemSound(1519)
         let command = Words.of(spoken).command(text, spoken)
         // "Stop" ends everything: the task, the microphone and the app, with its "Automation Running".
-        if command == .stop || Self.turnsOff(text) { return quit() }
+        if command == .stop || Self.turnsOff(text) { return quit(byVoice: true) }
         if !Agent.shared.running, Phrases.shared.hear(text) { Self.usedAt = Date(); return }
         // These only end the task.
         if command == .cancel {
