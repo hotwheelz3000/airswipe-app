@@ -150,7 +150,7 @@ import Speech
 
     func stop() {
         guard on else { return }
-        on = false; live = false
+        on = false; live = false; lent = false
         Eyes.stop()
         engine?.stop(); engine?.inputNode.removeTap(onBus: 0); engine = nil
         input?.finish(); input = nil
@@ -254,7 +254,7 @@ import Speech
             Task { @MainActor in
                 let v = Voice.shared
                 // Turning echo cancellation on is a change too. The engine only has to start again if it stopped.
-                guard v.on, !v.recovering, let f = v.format, let e = v.engine, changed == ObjectIdentifier(e), !e.isRunning else { return }
+                guard v.on, !v.recovering, !v.lent, let f = v.format, let e = v.engine, changed == ObjectIdentifier(e), !e.isRunning else { return }
                 Self.record("audio setup changed, restarting the microphone")
                 v.restarts = v.restarts.filter { -$0.timeIntervalSinceNow < 10 } + [Date()]
                 if v.restarts.count > 4, !v.echoFailed { v.echoFailed = true; Self.record("too many changes, using the plain microphone") }
@@ -292,6 +292,76 @@ import Speech
         }
     }
 
+    /// Brings this app to the front for a moment, where iOS lets everything record again, and goes back.
+    /// before: the app to go back to if Siri is in front.
+    nonisolated static func renewInFront(before: String? = nil) async throws {
+        try await Agent.phone {
+            var back: String?
+            let away = !Hand.selfInFront
+            if away {
+                let s = try Hand.read()
+                guard s.app != "a system alert" else { throw PhoneError.failed("an alert is open") }
+                back = Hand.bundle(s.pid) ?? Phone.bundle(ofProcess: s.pid)
+                // Siri may still show its answer over the app.
+                if back?.lowercased().contains("siri") == true { back = before }
+                guard back != nil else { throw PhoneError.failed("can't tell which app to go back to") }
+                try Hand.open(Hand.me)
+            }
+            let done = DispatchSemaphore(value: 0)
+            Task { @MainActor in await Voice.shared.renew(); done.signal() }
+            _ = done.wait(timeout: .now() + 5)
+            if away, let back { if back == Hand.home { Hand.goHome() } else { try Hand.open(back) } }
+        }
+    }
+
+    /// Siri has the microphone, and nothing here may take it.
+    private var lent = false
+
+    /// Lets go of the microphone, so that Siri can speak and listen, and takes it back when Siri is done.
+    func lendToSiri(_ words: String) async throws -> Bool {
+        let had = on && live
+        func pids() async -> Set<Int32> { Set((try? await Agent.phone { Phone.activeApps().map(\.int32Value) }) ?? []) }
+        let old = await pids()
+        let before = try? await Agent.phone { () -> String? in
+            guard !Hand.selfInFront, let pid = Phone.activeApps().map(\.int32Value).first(where: { $0 > 0 && $0 != getpid() && Hand.bundle($0) != Hand.home }) else { return nil }
+            return Hand.bundle(pid) ?? Phone.bundle(ofProcess: pid)
+        }
+        if had {
+            lent = true
+            for _ in 0..<20 where recovering { try? await Task.sleep(for: .milliseconds(100)) }
+            engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil
+            Claude.shared.quiet()
+            try? await Task.sleep(for: .milliseconds(200))
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            Self.record("lent the microphone to Siri")
+        }
+        let asked = try await Agent.phone { Phone.askSiri(words) }
+        var seen = false
+        if asked {
+            // Siri shows over the app until it is done, or the person closes it.
+            let from = Date()
+            var gone = 0
+            while -from.timeIntervalSinceNow < 60, !Task.isCancelled, on == had || !had {
+                try? await Task.sleep(for: .milliseconds(500))
+                let new = await pids().subtracting(old)
+                if !new.isEmpty { seen = true; gone = 0 } else { gone += 1 }
+                // Without a sign of Siri, a short answer has ended after a while.
+                if seen ? gone >= 3 : -from.timeIntervalSinceNow > 10 { break }
+            }
+            Self.record("Siri \(seen ? "was in front" : "wasn't noticed"), waited \(Int(-from.timeIntervalSinceNow)) s")
+        }
+        guard had else { return asked }
+        lent = false
+        guard on, live else { return asked } // turned off meanwhile
+        do { try await Self.renewInFront(before: before ?? nil) } catch {
+            Self.record("can't come to the front after Siri: \(error.localizedDescription)")
+            retry()
+        }
+        Self.record("microphone after Siri: \(hears ? "back" : "not back yet")")
+        if hears { Self.play(1113) }
+        return asked
+    }
+
     private func retry() {
         nudged = true
         if !recovering { Task { await recover() } }
@@ -299,7 +369,7 @@ import Speech
 
     /// Another recording, a call or Siri took the microphone. Takes it back as soon as iOS allows it, and tries until then.
     private func recover() async {
-        guard !recovering, on, live, let f = format else { return }
+        guard !recovering, !lent, on, live, let f = format else { return }
         recovering = true
         defer { recovering = false; nudged = false; tellBack = false; fresh = false }
         let session = analyzer // a new session has another one

@@ -201,7 +201,7 @@ enum Basics {
             let playing = AVAudioSession.sharedInstance().isOtherAudioPlaying
             switch m {
             case .siri(let words):
-                guard try await Agent.phone({ Phone.askSiri(words) }) else { return leave("Siri can't be asked") }
+                guard try await Voice.shared.lendToSiri(words) else { return leave("Siri can't be asked") }
                 did = "Asked Siri."
             case .pause:
                 guard playing else { return leave("nothing plays") }
