@@ -45,7 +45,7 @@ While the microphone is on, what it hears is turned into text and sent to the AI
 - **Old commands:** what waited for more than 15 seconds is dropped.
 - **Closing:** "stop listening", "mic off" and "go to sleep" close the app, as "stop" does. A shortcut can do it too, by getting the contents of `http://127.0.0.1:8723/quit`.
 - **Your phrases:** a phrase does a list of steps in order. Add one in Settings or by voice, and remove one with "forget good night".
-- **Siri:** what starts with "Hey Siri" goes to Siri, which may not hear it by itself while AirSwipe uses the microphone.
+- **Siri:** what starts with "Hey Siri" goes to Siri, which may not hear it by itself while AirSwipe uses the microphone. AirSwipe lets go of the microphone meanwhile, and comes to the front for a moment afterwards to take it back.
 - **Closing when unused:** after 5 minutes without a command that did something, or a touch in the app. There is a switch in Settings.
 - **Instant basics:** opening apps, scrolling, going back or home, pausing, skipping and the volume run on the phone without asking the model. Other apps are learned the first time the model opens them. What isn't clear still goes to the model.
 - **Typing:** messages get normal capital letters and punctuation.

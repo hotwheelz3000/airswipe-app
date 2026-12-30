@@ -204,21 +204,7 @@ import WebKit
     private func wake() async {
         let began = Date()
         do {
-            try await Agent.phone {
-                var back: String?
-                let away = !Hand.selfInFront
-                if away {
-                    let s = try Hand.read()
-                    guard s.app != "a system alert" else { throw PhoneError.failed("an alert is open") }
-                    back = Hand.bundle(s.pid) ?? Phone.bundle(ofProcess: s.pid)
-                    guard back != nil else { throw PhoneError.failed("can't tell which app to go back to") }
-                    try Hand.open(Hand.me)
-                }
-                let done = DispatchSemaphore(value: 0)
-                Task { @MainActor in await Voice.shared.renew(); done.signal() }
-                _ = done.wait(timeout: .now() + 5)
-                if away, let back { if back == Hand.home { Hand.goHome() } else { try Hand.open(back) } }
-            }
+            try await Voice.renewInFront()
             Agent.record("claude: woken in \(Int(-began.timeIntervalSinceNow * 1000)) ms")
         } catch { Agent.record("claude: can't wake it: \(error.localizedDescription)") }
     }
