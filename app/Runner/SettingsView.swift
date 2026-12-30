@@ -7,6 +7,7 @@ struct SettingsPage: View {
     @AppStorage("listenOnOpen") private var listen = false
     @AppStorage(Voice.nameKey) private var name = false
     @AppStorage(Voice.echoKey) private var echo = true
+    @AppStorage(Voice.closeKey) private var close = true
     @AppStorage("sounds") private var sounds = true
     @AppStorage("details") private var details = false
     @AppStorage("byName") private var byName = false
@@ -32,9 +33,11 @@ struct SettingsPage: View {
                 Toggle("Listen when Airswipe opens", isOn: $listen)
                 Toggle("Microphone sounds", isOn: $sounds)
                 Toggle("Echo cancellation", isOn: $echo)
+                Toggle("Close after 5 minutes unused", isOn: $close)
                 Toggle("Say “computer” while audio plays", isOn: $name)
                 NavigationLink(value: Page.language) { LabeledContent("Language") { Text(LanguagePage.name(language)).foregroundStyle(Look.soft) } }
                 NavigationLink("Vocabulary", value: Page.words)
+                NavigationLink("Your phrases", value: Page.phrases)
             } header: { Head("Voice") } footer: { Foot("Say “stop”, “stop listening”, “mic off” or “go to sleep” to turn the microphone off and close Airswipe. “Automation Running” goes away with it. Echo cancellation keeps what this phone plays out of the microphone, from the next time it starts. If shows or songs are still taken for commands, turn on “computer”: then, while audio plays, only what starts with it counts, as in “computer, pause”.") }
             Section {
                 // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.

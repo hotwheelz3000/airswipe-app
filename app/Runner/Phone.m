@@ -117,6 +117,30 @@ static NSArray *active(void) {
     return ok;
 }
 
++ (BOOL)askSiri:(NSString *)words {
+    __block BOOL ok = NO;
+    [self catching:^{
+        [XCUIDevice.sharedDevice.siriService activateWithVoiceRecognitionText:words];
+        ok = YES;
+    }];
+    return ok;
+}
+
++ (BOOL)mediaKey:(unsigned int)usage {
+    __block BOOL ok = NO;
+    [self catching:^{
+        // As WDA does. 0x0C is the page for media keys.
+        Class c = NSClassFromString(@"XCDeviceEvent");
+        SEL make = NSSelectorFromString(@"deviceEventWithPage:usage:duration:"), perform = NSSelectorFromString(@"performDeviceEvent:error:");
+        id device = XCUIDevice.sharedDevice;
+        if (![c respondsToSelector:make] || ![device respondsToSelector:perform]) return;
+        id event = ((id(*)(id, SEL, unsigned int, unsigned int, double))objc_msgSend)(c, make, 0x0C, usage, 0.05);
+        NSError *err = nil;
+        ok = ((BOOL(*)(id, SEL, id, NSError **))objc_msgSend)(device, perform, event, &err);
+    }];
+    return ok;
+}
+
 + (NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen { return [self elementsOf:pid screen:screen beyond:nil]; }
 
 + (NSArray<NSDictionary<NSString *, id> *> *)elementsOf:(pid_t)pid screen:(CGRect)screen beyond:(NSMutableArray *)beyond {

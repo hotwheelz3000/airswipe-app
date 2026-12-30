@@ -47,7 +47,7 @@ import UIKit
     }
 
     /// The person touched the app.
-    func used(fingerDown: Bool = false) { person = Date(); touch = person; self.fingerDown = fingerDown }
+    func used(fingerDown: Bool = false) { person = Date(); Voice.usedAt = person; touch = person; self.fingerDown = fingerDown }
 
     private func tick() {
         guard let spot, let scene = spot.windowScene else { return }

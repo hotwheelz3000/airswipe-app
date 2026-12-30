@@ -27,6 +27,7 @@ final class Main: XCTestCase {
             }
         }
         Voice.shared.serve()
+        if ProcessInfo.processInfo.environment["USE_IP"] == nil { Voice.shared.closeWhenUnused() }
         // For a computer, in place of WebDriverAgent.
         Server.shared.start()
         // Switches that are on for this run, such as "byName,quick". Not saved.

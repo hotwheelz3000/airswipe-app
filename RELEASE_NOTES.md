@@ -1,7 +1,8 @@
 AirSwipe 0.4.1 (unofficial build), packaged for signing with Signulous.
 
-- "Open Spotify", "scroll down", "go back" and "go home" now run right on the phone, without waiting for the AI.
-- Apps it doesn't know yet are learned the first time the AI opens them.
-- Anything else, or anything that doesn't work, still goes to the AI.
+- Your own phrases: "good night" can run a list of steps. Type them in Settings, or say "when I say good night, open Spotify, then go home".
+- Instant: pause, resume, next, previous, volume and scroll to the top.
+- "Hey Siri" and a request goes to Siri.
+- AirSwipe closes after 5 minutes unused. There is a switch in Settings.
 
 Needs iOS 26.4 or later with Developer Mode on. Signing in with Claude needs iOS 27.

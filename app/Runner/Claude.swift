@@ -248,7 +248,7 @@ import WebKit
         let runner = Pixel.Runner(trace, listed: Provider.claude.setup.style.lists), began = Date()
         var bad = 0
         for raw in args["steps"] as? [JSON] ?? [] { if let s = Pixel.parse(raw) { runner.add(s) } else { bad += 1 } }
-        if runner.count > 0 { await runner.finished() }
+        if runner.count > 0 { await runner.finished(); Voice.usedAt = Date() }
         Agent.record("claude: \(runner.count) steps in \(String(format: "%.2f", -began.timeIntervalSinceNow)) s")
         try? await Task.sleep(for: .milliseconds(150)) // the effect of the last touch shows a moment after it
         let report = runner.report(), said = Voice.take()

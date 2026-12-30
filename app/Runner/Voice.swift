@@ -119,7 +119,7 @@ import Speech
             self.input = input
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             self.analyzer = analyzer
-            let context = AnalysisContext(), words = Vocabulary.all(spoken)
+            let context = AnalysisContext(), words = Vocabulary.all(spoken) + Phrases.shared.all.map(\.name)
             context.contextualStrings[.general] = words
             // It can listen without them too.
             do { try await analyzer.setContext(context); Self.record("expecting \(words.count) words") } catch { Self.record("can't use the words: \(error.localizedDescription)") }
@@ -402,7 +402,26 @@ import Speech
     /// Whether another app played sound when something was heard last. The model is told. See Words.fromSpeech.
     nonisolated(unsafe) private(set) static var playing = false
     private var calledUntil = Date.distantPast
-    private func called() { calledUntil = Date().addingTimeInterval(10) }
+    /// The last command that did something, or touch in this app. Talk that led to nothing doesn't count.
+    nonisolated(unsafe) static var usedAt = Date()
+    static let closeKey = "closeUnused"
+    func closeWhenUnused() {
+        Task {
+            while true {
+                try? await Task.sleep(for: .seconds(10))
+                guard UserDefaults.standard.object(forKey: Self.closeKey) as? Bool ?? true, Agent.shared.provider != nil else { continue }
+                if Agent.shared.running || Phrases.shared.draft != nil { Self.usedAt = max(Self.usedAt, Date().addingTimeInterval(-240)); continue }
+                guard -Self.usedAt.timeIntervalSinceNow >= 300 else { continue }
+                Self.record("not used for 5 minutes")
+                return quit()
+            }
+        }
+    }
+
+    /// After "Hey Siri" alone, the next words are for Siri.
+    private var siriUntil = Date.distantPast
+
+    private func called() { calledUntil = Date().addingTimeInterval(10); Self.usedAt = Date() }
 
     /// "Stop listening" and the like close the app, as "stop" does. They count whatever plays, as a show or a song hardly has them alone.
     nonisolated static func turnsOff(_ said: String) -> Bool {
@@ -413,6 +432,8 @@ import Speech
     /// What is meant for this app, or nil.
     private func meant(_ said: String) -> String? {
         if Self.turnsOff(said) { return said }
+        if Phrases.shared.draft != nil || Date() < siriUntil { return said }
+        if case .siri = Basics.move(said) { return said }
         func command(_ s: String) -> Bool { Words.of(spoken).command(s, spoken) != nil }
         let must = Self.playing && UserDefaults.standard.bool(forKey: Self.nameKey)
         if let name = said.range(of: #"^\W*((hey|ok|okay)\W+)?computer\b\W*"#, options: [.regularExpression, .caseInsensitive]) {
@@ -444,16 +465,23 @@ import Speech
     private func send(_ said: String) {
         Self.playing = AVAudioSession.sharedInstance().isOtherAudioPlaying
         Self.record("heard \"\(said)\" (\(said.count) characters, \(Int(-Self.lastLoud.timeIntervalSinceNow * 1000)) ms after the sound ended (loudest \(Int(Self.loudest)) dB)\(Self.playing ? ", another app plays sound" : ""))")
-        guard let text = meant(said) else { return }
+        if said.range(of: #"^\W*(hey|hi|ok|okay)\W+siri\W*$"#, options: [.regularExpression, .caseInsensitive]) != nil, !Agent.shared.running {
+            siriUntil = Date().addingTimeInterval(8)
+            return Self.play(1113)
+        }
+        guard var text = meant(said) else { return }
         AudioServicesPlaySystemSound(1519)
         let command = Words.of(spoken).command(text, spoken)
         // "Stop" ends everything: the task, the microphone and the app, with its "Automation Running".
         if command == .stop || Self.turnsOff(text) { return quit() }
+        if !Agent.shared.running, Phrases.shared.hear(text) { Self.usedAt = Date(); return }
         // These only end the task.
         if command == .cancel {
+            siriUntil = .distantPast
             Agent.shared.stop()
             return
         }
+        if Date() < siriUntil { siriUntil = .distantPast; text = "Hey Siri, " + text }
         if Agent.shared.running {
             Self.lock.lock(); Self.inbox.append((text, Date())); Self.lock.unlock()
             Agent.shared.add(.user, text)

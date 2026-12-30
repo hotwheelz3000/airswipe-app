@@ -1,4 +1,6 @@
+import AVFoundation
 import Foundation
+import XCTest
 
 /// Does short commands such as "press plus" or "open calculator" without the model, if OpenAI's Decisions API is sure.
 /// It answers in about 0.2 s, but only picks from a list: the names on the screen and some apps. It gets no screenshot.
@@ -113,13 +115,13 @@ enum Quick {
     }
 }
 
-/// Added in hotwheelz3000/airswipe-app: opens apps, scrolls, and goes back or home without asking any model.
+/// Added in hotwheelz3000/airswipe-app: opens apps, scrolls, goes back or home, controls what plays, and asks Siri, asking any model.
 /// Only for a command that is nothing else. Whatever isn't clear or doesn't work is left to the model.
 enum Basics {
-    enum Move: Equatable { case open(String), scroll(CGFloat), back, home }
+    enum Move: Equatable { case open(String), scroll(CGFloat), top, back, home, pause, play, resume, next, previous, volume(Int), siri(String) }
 
     /// Lowercase words, without politeness around them.
-    private static func plain(_ s: String) -> String {
+    static func plain(_ s: String) -> String {
         var t = s.lowercased().replacingOccurrences(of: "+", with: " plus").replacingOccurrences(of: #"['’]"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"[^\p{L}\p{N}]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         for edge in [#"^((hey|ok|okay|please|can you|could you|now) )+"#, #"( (please|now|for me))+$"#] { t = t.replacingOccurrences(of: edge, with: "", options: .regularExpression) }
@@ -127,12 +129,26 @@ enum Basics {
     }
 
     static func move(_ said: String) -> Move? {
+        if let r = said.range(of: #"^\W*((hey|hi|ok|okay)\W+)?siri\b\W*"#, options: [.regularExpression, .caseInsensitive]) {
+            let words = String(said[r.upperBound...])
+            return words.isEmpty ? nil : .siri(words)
+        }
         let t = plain(said)
         func fits(_ p: String) -> Bool { t.range(of: "^(\(p))$", options: .regularExpression) != nil }
         if fits("(go )?home|(go )?(back )?to (the |my )?home ?screen|home ?screen|go back home") { return .home }
         if fits("(go )?back") { return .back }
         if fits("(scroll|page|swipe)( further)? down( a (bit|little))?( more)?|scroll( more)?|keep scrolling|further down") { return .scroll(t.contains("a bit") || t.contains("a little") ? 0.5 : 1) }
         if fits("(scroll|page)( further)? up( a (bit|little))?( more)?|scroll back up|further up") { return .scroll(t.contains("a bit") || t.contains("a little") ? -0.5 : -1) }
+        if fits("(scroll|go|jump)( back)?( all the way)?( up)? to (the )?(very )?top|scroll all the way up") { return .top }
+        let it = "( (it|this|that|(the |my )?(music|song|track|podcast|episode|video|playback)))?"
+        if fits("pause\(it)") { return .pause }
+        if fits("play") { return .play }
+        if fits("(resume|unpause)\(it)|(continue|keep) playing") { return .resume }
+        if fits("(play )?(the )?next( (song|track|one|episode))?|skip( (it|this|that))?( (song|track|one))?") { return .next }
+        if fits("(play )?(the )?(previous|last) (song|track|one|episode)|previous") { return .previous }
+        let some = "( a (bit|little|lot))?", much = t.hasSuffix("a lot") ? 6 : t.hasSuffix("a bit") || t.hasSuffix("a little") ? 1 : 3
+        if fits("(turn (it|(the )?(volume|music|sound))|(the )?volume) up\(some)|turn up (the )?(volume|music|sound)\(some)|louder") { return .volume(much) }
+        if fits("(turn (it|(the )?(volume|music|sound))|(the )?volume) down\(some)|turn down (the )?(volume|music|sound)\(some)|quieter|softer") { return .volume(-much) }
         if let r = t.range(of: "^(open( up)?|launch|switch to) ", options: .regularExpression) {
             let name = t[r.upperBound...].replacingOccurrences(of: "^(the|my) ", with: "", options: .regularExpression).replacingOccurrences(of: " app$", with: "", options: .regularExpression)
             return name.isEmpty ? nil : .open(name)
@@ -162,6 +178,19 @@ enum Basics {
         return (learned.first { tight($0.key) == n } ?? known.first { tight($0.key) == n })?.value
     }
 
+    /// Whether "pause" was the last thing done here, so that "play" alone can only mean the same thing again.
+    nonisolated(unsafe) private static var paused = false
+
+    /// Presses a media key and waits until another app plays, or doesn't.
+    private static func media(_ usage: UInt32, plays: Bool) async throws -> Bool {
+        guard try await Agent.phone({ Phone.mediaKey(usage) }) else { return false }
+        for _ in 0..<20 {
+            if AVAudioSession.sharedInstance().isOtherAudioPlaying == plays { return true }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
     /// Does it and says what it did, or returns nil if it is one for the model.
     static func go(_ said: String) async throws -> String? {
         guard let m = move(said) else { return nil }
@@ -169,7 +198,42 @@ enum Basics {
         func leave(_ why: String) -> String? { Agent.record("basics: left to the model: \(why)"); return nil }
         do {
             let did: String
+            let playing = AVAudioSession.sharedInstance().isOtherAudioPlaying
             switch m {
+            case .siri(let words):
+                guard try await Agent.phone({ Phone.askSiri(words) }) else { return leave("Siri can't be asked") }
+                did = "Asked Siri."
+            case .pause:
+                guard playing else { return leave("nothing plays") }
+                guard try await media(0xCD, plays: false) else { return leave("it still plays") }
+                paused = true
+                did = "Paused."
+            case .play, .resume:
+                // "Play" may also mean the button on the screen.
+                guard !playing, m == .resume || paused else { return leave("unclear what to play") }
+                guard try await media(0xCD, plays: true) else { return leave("nothing started to play") }
+                paused = false
+                did = "Playing again."
+            case .next, .previous:
+                // They can also be buttons on the screen.
+                guard playing else { return leave("nothing plays") }
+                guard try await Agent.phone({ Phone.mediaKey(m == .next ? 0xB5 : 0xB6) }) else { return leave("no media key") }
+                did = m == .next ? "Skipped to the next one." : "Went to the previous one."
+            case .volume(let by):
+                let failed = try await Agent.phone { Phone.catching { for i in 0..<abs(by) { if i > 0 { usleep(80_000) }; XCUIDevice.shared.press(by > 0 ? .volumeUp : .volumeDown) } } }
+                guard failed == nil else { return leave("no volume button") }
+                did = by > 0 ? "Turned it up." : "Turned it down."
+            case .top:
+                guard !Hand.selfInFront else { return leave("this app is in front") }
+                let moved = try await Agent.phone { () -> Bool in
+                    let s = try Hand.read()
+                    guard s.scroller != nil else { return false }
+                    // A tap on the time, next to the camera.
+                    try Hand.tap(CGPoint(x: Hand.size.width * 0.17, y: 24))
+                    return try Hand.settled(2).text != s.text
+                }
+                guard moved else { return leave("scrolling to the top changed nothing") }
+                did = "Scrolled to the top."
             case .open(let name):
                 guard let id = app(name) else { return leave("app not known yet") }
                 try await Agent.phone { try Hand.open(id) }
@@ -202,6 +266,7 @@ enum Basics {
                 guard changed else { return leave("going back changed nothing") }
                 did = "Went back."
             }
+            Voice.usedAt = Date()
             Agent.record("basics: \(did) after \(Int(-from.timeIntervalSinceNow * 1000)) ms")
             return did
         } catch {

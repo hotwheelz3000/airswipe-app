@@ -1,13 +1,14 @@
 import AVFoundation
 import SwiftUI
 
-enum Page: Hashable { case settings, model, account, language, words, key(Provider), claude }
+enum Page: Hashable { case settings, model, account, language, words, phrases, key(Provider), claude }
 
 /// The whole app: sign in, allow the microphone, talk.
 struct Root: View {
     @ObservedObject var agent = Agent.shared
     @ObservedObject var voice = Voice.shared
     @ObservedObject var signIn = SignInState.shared
+    @ObservedObject var phrases = Phrases.shared
     @State private var path: [Page]
     @State private var typing: Bool
     private let show: String?
@@ -35,6 +36,7 @@ struct Root: View {
                 case .account: AccountPage(path: $path)
                 case .language: LanguagePage()
                 case .words: VocabularyPage()
+                case .phrases: PhrasesPage()
                 case .key(let p): KeyPage(provider: p)
                 case .claude: ClaudeSetup()
                 }
@@ -42,6 +44,9 @@ struct Root: View {
         }
         .tint(Look.ink)
         .sheet(isPresented: $typing) { Conversation() }
+        // One sheet at a time.
+        .sheet(isPresented: Binding(get: { phrases.draft != nil && !typing }, set: { if !$0 { phrases.draft = nil } })) { PhraseEditor() }
+        .onChange(of: phrases.draft != nil) { if phrases.draft != nil { typing = false } }
         // Signed in, or changed to another account.
         .onChange(of: agent.provider) { path = [] }
         // A question must be seen.

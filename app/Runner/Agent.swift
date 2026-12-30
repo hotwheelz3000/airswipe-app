@@ -53,6 +53,8 @@ struct Question: Identifiable {
     func add(_ kind: Line.Kind, _ text: String) { if !wiped { lines.append(Line(kind: kind, text: text, task: current)) } }
 
     private func end(_ kind: Line.Kind, _ text: String) { add(kind, text); outcome = lines.last }
+    /// Something done without a task.
+    func tell(_ text: String) { if !running { end(.agent, text) } }
 
     func start(_ text: String, byVoice: Bool = false) {
         guard !running, let provider else { return }
@@ -67,17 +69,21 @@ struct Question: Identifiable {
         let recorder = Recorder(trace) { t in MainActor.assumeIsolated { if let i = self.traces.firstIndex(where: { $0.id == t.id }) { self.traces[i] = t } } }
         stats.trace = recorder
         stats.said = text
+        if !byVoice { Voice.usedAt = Date() }
+        let phrase = Phrases.shared.match(text)
         add(.user, text)
         Self.record("task started with \(setup.model) \(setup.effort), told about \(before.count) before it")
         task = Task.detached {
             let began = Date()
             let how: String
             do {
-                let (done, result) = try await self.loop(Words.task(text, language, byVoice: byVoice, after: before), access, setup, stats)
+                let (done, result) = if let phrase { try await self.sequence(phrase, language, before, access, setup, stats) }
+                    else { try await self.loop(Words.task(text, language, byVoice: byVoice, after: before), access, setup, stats) }
                 recorder.end()
                 Self.record("finished done=\(done) in \(String(format: "%.1f", -began.timeIntervalSinceNow)) s: \(result)")
                 await self.end(done ? .agent : .problem, result)
-                if done { await Basics.learn(text) }
+                if done, phrase == nil { await Basics.learn(text) }
+                if stats.steps > 0 { Voice.usedAt = Date() }
                 how = done ? result : "Not done: \(result)"
             } catch {
                 recorder.end()
@@ -218,6 +224,24 @@ struct Question: Identifiable {
             defer { said = []; skipped = 0 }
             return (said + (skipped > 0 ? ["The \(skipped) steps after it were skipped."] : [])).joined(separator: "\n")
         }
+    }
+
+    /// Does the steps of a phrase, each as a task of its own. After one that fails, the rest isn't done.
+    private nonisolated func sequence(_ p: Phrase, _ language: String, _ before: [Past], _ access: Access, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
+        var past = before
+        for (i, step) in p.steps.enumerated() {
+            try Task.checkCancellation()
+            Self.record("phrase: step \(i + 1) of \(p.steps.count)")
+            await add(.step, step)
+            stats.said = step
+            let (done, result) = try await loop(Words.task(step, language, after: past), access, setup, stats)
+            guard done else { return (false, "Stopped at step \(i + 1), “\(step)”: \(result)") }
+            await Basics.learn(step)
+            past = Past.recent(past + [Past(said: [step], how: result)])
+            // An app that just opened, or Siri, needs a moment.
+            if i + 1 < p.steps.count { try await Task.sleep(for: .milliseconds(700)) }
+        }
+        return (true, "Did all \(p.steps.count) steps of “\(p.name)”.")
     }
 
     nonisolated func loop(_ task: String, _ access: Access, _ setup: Setup, _ stats: Stats) async throws -> (Bool, String) {
