@@ -118,12 +118,15 @@ static NSArray *active(void) {
 }
 
 + (BOOL)askSiri:(NSString *)words {
-    __block BOOL ok = NO;
-    [self catching:^{
-        [XCUIDevice.sharedDevice.siriService activateWithVoiceRecognitionText:words];
-        ok = YES;
-    }];
-    return ok;
+    NSString *reason = [self catching:^{ [XCUIDevice.sharedDevice.siriService activateWithVoiceRecognitionText:words]; }];
+    // Siri got the words also when XCTest can't see it on the screen.
+    return !reason || [reason containsString:@"waiting for Siri"] || [reason containsString:@"has not loaded accessibility"];
+}
+
++ (BOOL)isInFront:(NSString *)bundleID {
+    __block BOOL front = NO;
+    [self catching:^{ front = [[XCUIApplication alloc] initWithBundleIdentifier:bundleID].state == XCUIApplicationStateRunningForeground; }];
+    return front;
 }
 
 + (BOOL)mediaKey:(unsigned int)usage {

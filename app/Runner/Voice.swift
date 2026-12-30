@@ -336,18 +336,20 @@ import Speech
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             Self.record("lent the microphone to Siri")
         }
+        let from = Date() // asking can take several seconds, in which Siri already answers
         let asked = try await Agent.phone { Phone.askSiri(words) }
+        Self.record("Siri asked: \(asked), after \(Int(-from.timeIntervalSinceNow * 1000)) ms")
         var seen = false
         if asked {
             // Siri shows over the app until it is done, or the person closes it.
-            let from = Date()
             var gone = 0
             while -from.timeIntervalSinceNow < 60, !Task.isCancelled, on == had || !had {
                 try? await Task.sleep(for: .milliseconds(500))
+                let shows = (try? await Agent.phone { Phone.isInFront("com.apple.siri") }) ?? false
                 let new = await pids().subtracting(old)
-                if !new.isEmpty { seen = true; gone = 0 } else { gone += 1 }
+                if shows || !new.isEmpty { seen = true; gone = 0 } else { gone += 1 }
                 // Without a sign of Siri, a short answer has ended after a while.
-                if seen ? gone >= 3 : -from.timeIntervalSinceNow > 10 { break }
+                if seen ? gone >= 3 : -from.timeIntervalSinceNow > 12 { break }
             }
             Self.record("Siri \(seen ? "was in front" : "wasn't noticed"), waited \(Int(-from.timeIntervalSinceNow)) s")
         }
