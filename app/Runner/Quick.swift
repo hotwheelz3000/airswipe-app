@@ -115,10 +115,10 @@ enum Quick {
     }
 }
 
-/// Added in hotwheelz3000/airswipe-app: opens apps, scrolls, goes back or home, controls what plays, and asks Siri, asking any model.
+/// Added in hotwheelz3000/airswipe-app: opens apps, scrolls, switches apps, taps by name, types, controls what plays, and asks Siri, without asking any model.
 /// Only for a command that is nothing else. Whatever isn't clear or doesn't work is left to the model.
 enum Basics {
-    enum Move: Equatable { case open(String), scroll(CGFloat), top, back, home, pause, play, resume, next, previous, volume(Int), siri(String) }
+    enum Move: Equatable { case open(String), scroll(CGFloat), top, back, home, pause, play, resume, next, previous, volume(Int), siri(String), close(String), last, tap(String), type(String), again }
 
     /// Lowercase words, without politeness around them.
     static func plain(_ s: String) -> String {
@@ -133,9 +133,27 @@ enum Basics {
             let words = String(said[r.upperBound...])
             return words.isEmpty ? nil : .siri(words)
         }
+        // What is typed keeps its capital letters. With more to do than typing, it is one for the model.
+        if let r = said.range(of: #"^\W*((ok|okay|please|now)\W+)*type\s+(?=\S)"#, options: [.regularExpression, .caseInsensitive]) {
+            let words = said[r.upperBound...].trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\"“”")))
+            let more = #"\b(and|then)\b.*\b(send|press|hit|tap|search|post|submit|enter|return|open|go)\b|\b(in|into) (the|this|that|my) |^(this|that|it|something|in|into|a|an|the)\b"#
+            return words.isEmpty || words.range(of: more, options: [.regularExpression, .caseInsensitive]) != nil ? nil : .type(words)
+        }
         let t = plain(said)
         func fits(_ p: String) -> Bool { t.range(of: "^(\(p))$", options: .regularExpression) != nil }
         if fits("(go )?home|(go )?(back )?to (the |my )?home ?screen|home ?screen|go back home") { return .home }
+        if fits("(do )?(that|it|this) (again|once more|one more time)|(do it )?again|repeat( (that|it|this))?|once more|one more time") { return .again }
+        if fits("(go )?(back )?(to )?(the |my )?(last|previous) app|switch( back)?( apps)?|switch to the (last|previous) app") { return .last }
+        if fits("(close|quit|exit)( (it|this|that|the app|this app|that app))?") { return .close("") }
+        if let r = t.range(of: "^(close|quit|exit) (the |my )?", options: .regularExpression) {
+            let name = t[r.upperBound...].replacingOccurrences(of: " app$", with: "", options: .regularExpression)
+            return app(name) == nil ? nil : .close(name)
+        }
+        if let r = t.range(of: "^(tap|press|click|hit)( on)? (the )?", options: .regularExpression) {
+            let name = t[r.upperBound...].replacingOccurrences(of: " (button|tab|icon)$", with: "", options: .regularExpression)
+            // More than one thing to do, or a place instead of a name.
+            return name.isEmpty || name.range(of: #"\b(and|then|first|second|third|last|top|bottom|it|this|that|one)\b"#, options: .regularExpression) != nil ? nil : .tap(name)
+        }
         if fits("(go )?back") { return .back }
         if fits("(scroll|page|swipe)( further)? down( a (bit|little))?( more)?|scroll( more)?|keep scrolling|further down") { return .scroll(t.contains("a bit") || t.contains("a little") ? 0.5 : 1) }
         if fits("(scroll|page)( further)? up( a (bit|little))?( more)?|scroll back up|further up") { return .scroll(t.contains("a bit") || t.contains("a little") ? -0.5 : -1) }
@@ -200,6 +218,56 @@ enum Basics {
             let did: String
             let playing = AVAudioSession.sharedInstance().isOtherAudioPlaying
             switch m {
+            case .again: return leave("nothing to do again")
+            case .close(let name):
+                if let id = name.isEmpty ? nil : app(name) {
+                    let there = try await Agent.phone { Phone.activeApps().map(\.int32Value).contains(Phone.process(of: id)) }
+                    guard there, !Hand.selfInFront else { return leave("that app isn't in front") }
+                }
+                try await Agent.phone { Hand.goHome() }
+                did = "Went to the Home Screen."
+            case .last:
+                let ok = try await Agent.phone { () -> Bool in
+                    let before = Hand.selfInFront ? getpid() : Phone.activeApps().map(\.int32Value).first { $0 > 0 && $0 != getpid() } ?? 0
+                    // Along the bar at the bottom, as with a finger. This app may lie in between, as it comes to the front now and then.
+                    for _ in 0..<2 {
+                        let y = Hand.size.height - 5
+                        try Hand.swipe(from: CGPoint(x: Hand.size.width * 0.2, y: y), to: CGPoint(x: Hand.size.width * 0.9, y: y))
+                        usleep(900_000)
+                        if !Hand.selfInFront { break }
+                    }
+                    let now = Hand.selfInFront ? getpid() : Phone.activeApps().map(\.int32Value).first { $0 > 0 && $0 != getpid() } ?? 0
+                    return now != before && now != getpid()
+                }
+                guard ok else { return leave("the app didn't change") }
+                did = "Went to the last app."
+            case .tap(let name):
+                guard !Hand.selfInFront, !Agent.dangerous(name) else { return leave("not without the model") }
+                let tapped = try await Agent.phone { () -> Bool in
+                    let s = try Hand.read()
+                    // One with that name, that can be reached, and that neither sends nor deletes anything.
+                    guard s.app != "a system alert", case .one(let e) = s.find(name), e.type != 40, !Agent.dangerous(e.label), let p = s.reach(e).point else { return false }
+                    try Hand.tap(p)
+                    return true
+                }
+                guard tapped else { return leave("can't be tapped by name") }
+                did = "Tapped \(name)."
+            case .type(let words):
+                guard !Hand.selfInFront else { return leave("this app is in front") }
+                let typed = try await Agent.phone { () -> Bool in
+                    let s = try Hand.read()
+                    // Only into an open keyboard, and never where a password may go.
+                    guard s.keyboardTop != nil, s.app != "a system alert", !s.elements.contains(where: { $0.type == 50 }) else { return false }
+                    var text = words
+                    let short = text.split(separator: " ").count <= 3
+                    let plainField = s.elements.contains { $0.type == 45 }
+                    if plainField || short, text.hasSuffix(".") { text.removeLast() }
+                    if !plainField, let c = text.first { text = c.uppercased() + text.dropFirst() }
+                    try Hand.type(text)
+                    return true
+                }
+                guard typed else { return leave("nowhere to type") }
+                did = "Typed it. Nothing was sent."
             case .siri(let words):
                 guard try await Voice.shared.lendToSiri(words) else { return leave("Siri can't be asked") }
                 did = "Asked Siri."

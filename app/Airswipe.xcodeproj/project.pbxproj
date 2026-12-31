@@ -10,6 +10,7 @@
 		0FCBBE00A288382E829F740F /* Look.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D3757F5E4655A98D96A8E1B /* Look.swift */; };
 		14DFAF31E9916444F41298BB /* Quick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67AEF66A7C6D0C19AC49ED5D /* Quick.swift */; };
 		14DFAF31E9916444F41298BC /* Phrases.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67AEF66A7C6D0C19AC49ED5E /* Phrases.swift */; };
+		14DFAF31E9916444F41298BD /* Guide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67AEF66A7C6D0C19AC49ED5F /* Guide.swift */; };
 		1981F816516B97F82A27F2F3 /* Decide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 716060C37E4DE1BC578B6F45 /* Decide.swift */; };
 		1AA7C507DAE295691022D3DD /* Messages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 377D42228504811C41ED66C2 /* Messages.swift */; };
 		23A18270E58175A5A8BEDCA1 /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562F86516821BC1993EEDE66 /* Server.swift */; };
@@ -56,6 +57,7 @@
 		623EA44626BCE03D68A7B2EA /* Phone.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Phone.m; sourceTree = "<group>"; };
 		67AEF66A7C6D0C19AC49ED5D /* Quick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Quick.swift; sourceTree = "<group>"; };
 		67AEF66A7C6D0C19AC49ED5E /* Phrases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phrases.swift; sourceTree = "<group>"; };
+		67AEF66A7C6D0C19AC49ED5F /* Guide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guide.swift; sourceTree = "<group>"; };
 		700954B05E710BA0E16B2126 /* Words.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Words.swift; sourceTree = "<group>"; };
 		7075F73C4A9054C6234BCAFC /* Conversation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conversation.swift; sourceTree = "<group>"; };
 		716060C37E4DE1BC578B6F45 /* Decide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Decide.swift; sourceTree = "<group>"; };
@@ -100,6 +102,7 @@
 				061EF5FDB89345B3A5A2213B /* Provider.swift */,
 				67AEF66A7C6D0C19AC49ED5D /* Quick.swift */,
 				67AEF66A7C6D0C19AC49ED5E /* Phrases.swift */,
+				67AEF66A7C6D0C19AC49ED5F /* Guide.swift */,
 				9330B4291BB5677EA3305918 /* Screen.swift */,
 				562F86516821BC1993EEDE66 /* Server.swift */,
 				AA3721F6C0AE8B91F03CA4B4 /* SettingsView.swift */,
@@ -220,6 +223,7 @@
 				BC7DD096E3E8CA430E769A14 /* Provider.swift in Sources */,
 				14DFAF31E9916444F41298BB /* Quick.swift in Sources */,
 				14DFAF31E9916444F41298BC /* Phrases.swift in Sources */,
+				14DFAF31E9916444F41298BD /* Guide.swift in Sources */,
 				7FB2A0D0666254A002DCEB1A /* Screen.swift in Sources */,
 				23A18270E58175A5A8BEDCA1 /* Server.swift in Sources */,
 				2577011D9FA4FCC69BDC35C5 /* SettingsView.swift in Sources */,

@@ -30,27 +30,30 @@ Get the newest IPA from [Releases](https://github.com/hotwheelz3000/airswipe-app
 | "Pause", "next song", "volume up" or "scroll to the top" | Does it right away, without the model |
 | "Hey Siri, set a timer for 10 minutes" | Hands it to Siri |
 | "When I say good night, open Spotify, then go home" | Adds a phrase of your own |
-| "Cancel" | Ends the task, and keeps listening |
-| "Stop", "stop listening", "mic off" or "go to sleep" | Ends the task, turns off the microphone and closes the app |
+| "Tap Library", "type hey" or "last app" | Does it right away, without the model |
+| "Do that again" | Repeats the last command |
+| "Close" or "close Spotify" | Goes to the Home Screen |
+| "Stop" or "cancel" | Ends the task, and keeps listening |
+| "Mic off" | Ends the task, turns off the microphone and closes the app |
 
 While the microphone is on, what it hears is turned into text and sent to the AI provider, with pictures of the screen during a task. Turn it off when you don't use it. It can make mistakes, so check before it sends, buys or deletes something.
 
 ## What is different from the original
 
-- **Microphone:** it comes back after dictation, a call or another app took it, and when you press the Action button or open the app.
+- **Microphone:** it comes back after dictation, a call or another app took it, and when you press the Action button or open the app. If iOS keeps it back behind another app, AirSwipe comes to the front for a moment.
 - **Echo cancellation:** podcasts and music on the phone are kept out of the microphone, and the model is told when another app plays sound. There is a switch in Settings.
 - **Background talk:** while another app plays sound, or after several lines of talk, only what starts like a command counts. The rest is ignored on the phone, without a vibration. Right after the Action button, anything counts.
 - **"Computer" switch:** if you turn it on in Settings, only commands that start with "computer" count while audio plays.
 - **Claude:** if it goes quiet behind another app, AirSwipe comes to the front for a moment to wake it, at most twice per task. If that fails, the task ends with a sound.
 - **Old commands:** what waited for more than 15 seconds is dropped.
-- **Closing:** "stop listening", "mic off" and "go to sleep" close the app, as "stop" does. A shortcut can do it too, by getting the contents of `http://127.0.0.1:8723/quit`.
+- **Closing:** "mic off" is the only phrase that closes the app. "Stop" only ends the task. A shortcut can do it too, by getting the contents of `http://127.0.0.1:8723/quit`.
 - **Your phrases:** a phrase does a list of steps in order. Add one in Settings or by voice, and remove one with "forget good night".
 - **Siri:** what starts with "Hey Siri" goes to Siri, which may not hear it by itself while AirSwipe uses the microphone. AirSwipe lets go of the microphone meanwhile, and comes to the front for a moment afterwards to take it back.
 - **Closing when unused:** after 5 minutes without a command that did something, or a touch in the app. There is a switch in Settings.
-- **Instant basics:** opening apps, scrolling, going back or home, pausing, skipping and the volume run on the phone without asking the model. Other apps are learned the first time the model opens them. What isn't clear still goes to the model.
+- **Instant basics:** opening and switching apps, scrolling, going back or home, tapping by name, typing, pausing, skipping and the volume run on the phone without asking the model. Other apps are learned the first time the model opens them. What isn't clear still goes to the model.
 - **Typing:** messages get normal capital letters and punctuation.
 
-"Automation Running" on the screen comes from iOS, and goes away when the app closes.
+"Automation Running" on the screen comes from iOS, and goes away when the app closes. iOS may ask for the passcode when the app starts. In the iPhone's Settings, under Developer, turn on Enable UI Automation.
 
 ## In this repo
 

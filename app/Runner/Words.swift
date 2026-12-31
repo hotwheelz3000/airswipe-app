@@ -71,7 +71,7 @@ struct Words {
     static func of(_ language: String) -> Words { all[language] ?? all[String(language.prefix { $0 != "-" })] ?? english }
 
     static let english = Words("What should I do on this phone?", "Listening…", "Still listening", "Working on it", "Tap to talk", "Stop",
-                               stops: "stop it, quit, close", cancels: "cancel, never mind")
+                               stops: "stop it", cancels: "cancel, never mind")
 
     /// Every language of DictationTranscriber.
     static let all: [String: Words] = [

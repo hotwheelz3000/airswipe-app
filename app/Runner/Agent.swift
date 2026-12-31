@@ -56,8 +56,17 @@ struct Question: Identifiable {
     /// Something done without a task.
     func tell(_ text: String) { if !running { end(.agent, text) } }
 
-    func start(_ text: String, byVoice: Bool = false) {
+    /// For "do that again".
+    private var lastSaid = ""
+
+    func start(_ words: String, byVoice: Bool = false) {
         guard !running, let provider else { return }
+        let text: String
+        if Basics.move(words) == .again {
+            guard !lastSaid.isEmpty else { return tell("There is nothing to do again yet.") }
+            guard !Self.dangerous(lastSaid) else { return tell("Say “\(lastSaid)” in full to do it again.") }
+            text = lastSaid
+        } else { text = words; lastSaid = words }
         guard let access = Access.current else { add(.user, text); return end(.problem, "The \(provider.name) is missing. Add it again in Settings.") }
         let setup = provider.setup, language = Voice.language
         running = true

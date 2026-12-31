@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-enum Page: Hashable { case settings, model, account, language, words, phrases, key(Provider), claude }
+enum Page: Hashable { case settings, model, account, language, words, phrases, commands, help, key(Provider), claude }
 
 /// The whole app: sign in, allow the microphone, talk.
 struct Root: View {
@@ -37,6 +37,8 @@ struct Root: View {
                 case .language: LanguagePage()
                 case .words: VocabularyPage()
                 case .phrases: PhrasesPage()
+                case .commands: CommandsPage()
+                case .help: HelpPage()
                 case .key(let p): KeyPage(provider: p)
                 case .claude: ClaudeSetup()
                 }

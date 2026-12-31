@@ -30,25 +30,31 @@ struct SettingsPage: View {
                 }
             }
             Section {
+                NavigationLink("What you can say", value: Page.commands)
+                NavigationLink("Your phrases", value: Page.phrases)
+                NavigationLink("Vocabulary", value: Page.words)
+                NavigationLink(value: Page.language) { LabeledContent("Language") { Text(LanguagePage.name(language)).foregroundStyle(Look.soft) } }
+            } header: { Head("Commands") }
+            Section {
                 Toggle("Listen when Airswipe opens", isOn: $listen)
                 Toggle("Microphone sounds", isOn: $sounds)
-                Toggle("Echo cancellation", isOn: $echo)
-                Toggle("Close after 5 minutes unused", isOn: $close)
-                Toggle("Say “computer” while audio plays", isOn: $name)
-                NavigationLink(value: Page.language) { LabeledContent("Language") { Text(LanguagePage.name(language)).foregroundStyle(Look.soft) } }
-                NavigationLink("Vocabulary", value: Page.words)
-                NavigationLink("Your phrases", value: Page.phrases)
-            } header: { Head("Voice") } footer: { Foot("Say “stop”, “stop listening”, “mic off” or “go to sleep” to turn the microphone off and close Airswipe. “Automation Running” goes away with it. Echo cancellation keeps what this phone plays out of the microphone, from the next time it starts. If shows or songs are still taken for commands, turn on “computer”: then, while audio plays, only what starts with it counts, as in “computer, pause”.") }
+                Toggle(isOn: $echo) { About("Echo cancellation", "Keeps what this phone plays out of the microphone, from the next time it starts.") }
+                Toggle(isOn: $name) { About("Say “computer” while audio plays", "Then only what starts with it counts, as in “computer, pause”.") }
+                Toggle(isOn: $close) { About("Close after 5 minutes unused", "Turns the microphone off too.") }
+            } header: { Head("Listening") } footer: { Foot("Say “mic off” to turn the microphone off and close Airswipe.") }
             Section {
                 // Opens airswipe://voice. Shared from Shortcuts as an iCloud link.
                 Link(destination: URL(string: "https://www.icloud.com/shortcuts/7fc9b64d2b8043c1839059ade260a0a8")!) { Out("Add the shortcut") }
             } header: { Head("Action button and Siri") } footer: { Foot("Opens Airswipe and starts listening.") }
             Section {
-                Toggle("Show task details", isOn: $details)
-                Toggle("Tap by name", isOn: $byName).onChange(of: byName) { if agent.usesClaude { Claude.shared.configure() } }
-                if byName, Key.load(.openai) != nil { Toggle("Quick commands", isOn: $quick) }
+                NavigationLink("Help", value: Page.help)
                 ShareLink(item: Agent.log) { Out("Share activity log") }
-            } header: { Head("Debug") } footer: { Foot("Details show the time, turns and tool calls of each task in the conversation. Tap by name is being tried out: tasks may need fewer turns. Quick commands lets a faster OpenAI model do short ones such as \"press plus\", billed to your key. The log holds what you said and how tasks ended.") }
+            } header: { Head("Support") } footer: { Foot("The log holds what you said and how tasks ended.") }
+            Section {
+                Toggle(isOn: $details) { About("Show task details", "The time, turns and tool calls of each task, in the conversation.") }
+                Toggle(isOn: $byName) { About("Tap by name", "Being tried out. Tasks may need fewer turns.") }.onChange(of: byName) { if agent.usesClaude { Claude.shared.configure() } }
+                if byName, Key.load(.openai) != nil { Toggle(isOn: $quick) { About("Quick commands", "A faster OpenAI model does short ones such as “press plus”, billed to your key.") } }
+            } header: { Head("Advanced") } footer: { Foot("Unofficial build of Airswipe 0.4.1.") }
             }.listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
         .toggleStyle(Switch()).rows()
@@ -208,7 +214,7 @@ struct LanguagePage: View {
             Group {
             Section {
                 ForEach(all, id: \.self) { id in Pick(name: Self.name(id), on: id == picked) { picked = id; Voice.language = id } }
-            } footer: { Foot("For speech, the main screen and answers. Speech changes the next time you start talking. To end a task and close Airswipe, say “\(Words.of(picked).stop)”.") }
+            } footer: { Foot("For speech, the main screen and answers. Speech changes the next time you start talking. To end a task, say “\(Words.of(picked).stop)”.") }
             }.listRowBackground(Look.surface).listRowSeparatorTint(Look.line)
         }
         .rows().page("Language")

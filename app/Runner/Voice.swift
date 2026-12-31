@@ -119,7 +119,7 @@ import Speech
             self.input = input
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             self.analyzer = analyzer
-            let context = AnalysisContext(), words = Vocabulary.all(spoken) + Phrases.shared.all.map(\.name) + ["mic off", "stop listening", "go to sleep", "Hey Siri"]
+            let context = AnalysisContext(), words = Vocabulary.all(spoken) + Phrases.shared.all.map(\.name) + ["mic off", "Hey Siri"]
             context.contextualStrings[.general] = words
             // It can listen without them too.
             do { try await analyzer.setContext(context); Self.record("expecting \(words.count) words") } catch { Self.record("can't use the words: \(error.localizedDescription)") }
@@ -316,6 +316,8 @@ import Speech
 
     /// Siri has the microphone, and nothing here may take it.
     private var lent = false
+    /// When this app last came to the front by itself for the microphone.
+    private var broughtBack = Date.distantPast
 
     /// Lets go of the microphone, so that Siri can speak and listen, and takes it back when Siri is done.
     func lendToSiri(_ words: String) async throws -> Bool {
@@ -379,6 +381,8 @@ import Speech
         defer { recovering = false; nudged = false; tellBack = false; fresh = false }
         let session = analyzer // a new session has another one
         var tries = 0, due = Date().addingTimeInterval(0.3)
+        // How often iOS gave the session but not the microphone, as it does behind another app.
+        var refused = 0
         while true {
             try? await Task.sleep(for: .milliseconds(100))
             guard on, live, !lent, analyzer === session else { return }
@@ -386,8 +390,10 @@ import Speech
             guard Date() >= due else { continue }
             tries += 1
             engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil
+            var active = false
             do {
                 try AVAudioSession.sharedInstance().setActive(true)
+                active = true
                 // The page of Claude Code must record first, as in start. Only in front can it start again.
                 if Hand.selfInFront, Agent.shared.usesClaude, fresh || tries % 5 == 0 {
                     fresh = false
@@ -400,9 +406,16 @@ import Speech
                 if tellBack { Self.play(1113) }
                 return Self.record("the microphone is back (try \(tries))")
             } catch {
+                refused = active ? refused + 1 : 0
                 if tries <= 5 || tries % 20 == 0 { Self.record("no microphone yet (try \(tries)): \(error.localizedDescription)") }
             }
             due = Date().addingTimeInterval([0.5, 1, 2][min(tries - 1, 2)])
+            // Whatever took it is done, such as dictation. In front it comes back at once. Not in the middle of a task.
+            if refused >= 4, !Hand.selfInFront, !Agent.shared.running, -broughtBack.timeIntervalSinceNow > 60 {
+                broughtBack = Date()
+                Self.record("coming to the front for the microphone")
+                Task { do { try await Self.renewInFront() } catch { Self.record("can't come to the front: \(error.localizedDescription)") } }
+            }
         }
     }
 
@@ -506,9 +519,9 @@ import Speech
     private func called() { calledUntil = Date().addingTimeInterval(10); Self.usedAt = Date() }
 
     /// "Mic off" is often heard as "make off".
-    /// "Stop listening" and the like close the app, as "stop" does. They count whatever plays, as a show or a song hardly has them alone.
+    /// It is the only phrase that closes the app. It counts whatever plays, as a show or a song hardly has it alone.
     nonisolated static func turnsOff(_ said: String) -> Bool {
-        said.range(of: #"^\W*((ok|okay|hey|please|computer)\W+)*(stop listening|(turn |switch )?(the |your )?(mic|mike|mick|microphone) (off|of)|(turn|switch) off (the |your )?(mic|mike|mick|microphone)|(make|mark|mack|might|my) (off|of)|go to sleep)(\W+(now|please))*\W*$"#,
+        said.range(of: #"^\W*((ok|okay|hey|please|computer)\W+)*((turn |switch )?(the |your )?(mic|mike|mick|microphone) (off|of)|(turn|switch) off (the |your )?(mic|mike|mick|microphone)|(make|mark|mack|might|my) (off|of))(\W+(now|please))*\W*$"#,
                    options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -577,11 +590,11 @@ import Speech
         guard var text = meant(said) else { return }
         AudioServicesPlaySystemSound(1519)
         let command = Words.of(spoken).command(text, spoken)
-        // "Stop" ends everything: the task, the microphone and the app, with its "Automation Running".
-        if command == .stop || Self.turnsOff(text) { return quit(byVoice: true) }
+        // Ends everything: the task, the microphone and the app, with its "Automation Running".
+        if Self.turnsOff(text) { return quit(byVoice: true) }
         if !Agent.shared.running, Phrases.shared.hear(text) { Self.usedAt = Date(); return }
-        // These only end the task.
-        if command == .cancel {
+        // "Stop" and "cancel" only end the task.
+        if command != nil {
             siriUntil = .distantPast
             Agent.shared.stop()
             return

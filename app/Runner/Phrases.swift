@@ -37,7 +37,7 @@ struct Phrase: Codable, Identifiable, Equatable {
     var problem: String? {
         guard let d = draft else { return "" }
         if Basics.plain(d.name).isEmpty { return "Add what you will say." }
-        if Words.of(Voice.language).command(d.name, Voice.language) != nil || Voice.turnsOff(d.name) { return "“\(d.name)” already ends a task or closes Airswipe. Choose something else." }
+        if Words.of(Voice.language).command(d.name, Voice.language) != nil || Voice.turnsOff(d.name) { return "“\(d.name)” already does something else. Choose something else." }
         return steps.isEmpty ? "Add at least one step." : nil
     }
 
@@ -60,7 +60,7 @@ struct Phrase: Codable, Identifiable, Equatable {
         if draft != nil {
             if ["save", "save it", "save that", "yes", "yes save it", "done", "im done"].contains(s) {
                 if !save() { Voice.failed() }
-            } else if s == "discard" || Words.of(Voice.language).command(said, Voice.language) == .cancel {
+            } else if s == "discard" || Words.of(Voice.language).command(said, Voice.language) != nil {
                 draft = nil
             } else if ["undo", "undo that", "remove that", "delete that", "remove the last one", "remove the last step"].contains(s) {
                 if draft?.steps.isEmpty == false { draft?.steps.removeLast() }
